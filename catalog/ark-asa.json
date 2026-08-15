@@ -1,0 +1,86 @@
+{
+  "$schema": "./_schema.json",
+  "id": "ark-asa",
+  "name": "ARK: Survival Ascended",
+  "icon": "🦕",
+  "blurb": "UE5 remake of ARK. Windows-only server build, run under Wine.",
+  "tags": ["survival", "pvp", "dinosaurs"],
+  "confidence": "unverified",
+  "notes": "ASA has no Linux server build, so this runs under Wine — expect it to be heavy (24 GB+ RAM is normal) and to need a large Wine prefix. Mods come from CurseForge, not Steam Workshop, and are fetched by the server itself from the -mods list.",
+  "docs": "https://ark.wiki.gg/wiki/Dedicated_server_setup",
+
+  "steam": { "serverAppId": 2430930, "clientAppId": 2399830, "platform": "windows", "auth": "anonymous" },
+  "detect": {"imagePatterns":["asa","ark-ascended","arkascended"],"ports":[7777,27020]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "executable": "ShooterGame/Binaries/Win64/ArkAscendedServer.exe",
+    "args": [
+      "{{MAP}}?listen?SessionName={{SERVER_NAME}}?ServerAdminPassword={{ADMIN_PASSWORD}}?Port={{GAME_PORT}}?QueryPort={{QUERY_PORT}}?RCONEnabled=True?RCONPort={{RCON_PORT}}?MaxPlayers={{MAX_PLAYERS}}",
+      "-server", "-log", "-NoBattlEye"
+    ],
+    "conditionalArgs": [{ "when": "MODS!=", "args": ["-mods={{MODS}}"] }],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 180,
+    "processMatch": "ArkAscendedServer.exe",
+    "winetricks": ["vcrun2022"],
+    "readyLog": "Full Startup:|Server has completed startup"
+  },
+
+  "ports": [
+    { "name": "game", "container": 7777, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 27015, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "rcon", "container": 27020, "proto": "tcp", "env": "RCON_PORT", "public": false, "sameHostPort": true, "label": "RCON (never forward)" }
+  ],
+
+  "control": {
+    "type": "source-rcon",
+    "port": "rcon",
+    "passwordEnv": "ADMIN_PASSWORD",
+    "capabilities": ["info", "players", "announce", "save", "kick", "ban", "unban", "shutdown", "command"],
+    "commands": {
+      "announce": "ServerChat {{message}}",
+      "save": "SaveWorld",
+      "players": "ListPlayers",
+      "kick": "KickPlayer {{id}}",
+      "ban": "BanPlayer {{id}}",
+      "unban": "UnbanPlayer {{id}}",
+      "shutdown": "DoExit"
+    },
+    "playersPattern": "^\\s*\\d+\\.\\s*(?<name>.+?),\\s*(?<id>\\d+)\\s*$"
+  },
+
+  "configFiles": [
+    { "id": "gus", "path": "ShooterGame/Saved/Config/WindowsServer/GameUserSettings.ini", "format": "ini", "section": "ServerSettings", "template": "[ServerSettings]\n" },
+    { "id": "game", "path": "ShooterGame/Saved/Config/WindowsServer/Game.ini", "format": "ini", "section": "/script/shootergame.shootergamemode", "template": "[/script/shootergame.shootergamemode]\n" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr ASA", "maxLength": 60, "required": true, "target": "arg" },
+    { "key": "MAP", "label": "Map", "group": "General", "type": "enum", "enum": ["TheIsland_WP", "ScorchedEarth_WP", "TheCenter_WP", "Aberration_WP", "Extinction_WP", "Ragnarok_WP", "Astraeos_WP"], "default": "TheIsland_WP", "target": "arg" },
+    { "key": "ADMIN_PASSWORD", "label": "Admin password", "group": "General", "type": "password", "default": "", "required": true, "help": "Doubles as the RCON password.", "target": "arg" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:gus", "fileKey": "ServerPassword" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 70, "min": 1, "max": 255, "target": "arg" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 7777, "portRef": "game", "target": "arg" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 27015, "portRef": "query", "target": "arg" },
+    { "key": "RCON_PORT", "label": "RCON port", "group": "Network", "type": "port", "default": 27020, "portRef": "rcon", "advanced": true, "target": "arg" },
+
+    { "key": "XP_MULTIPLIER", "label": "XP multiplier", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 100, "target": "file:gus", "fileKey": "XPMultiplier" },
+    { "key": "TAMING_SPEED_MULTIPLIER", "label": "Taming speed", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 100, "target": "file:gus", "fileKey": "TamingSpeedMultiplier" },
+    { "key": "HARVEST_AMOUNT_MULTIPLIER", "label": "Harvest amount", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 100, "target": "file:gus", "fileKey": "HarvestAmountMultiplier" },
+    { "key": "SERVER_PVE", "label": "PvE mode", "group": "Gameplay", "type": "bool", "default": false, "target": "file:gus", "fileKey": "serverPVE" },
+    { "key": "AUTO_SAVE_PERIOD_MINUTES", "label": "Autosave interval (min)", "group": "Gameplay", "type": "float", "default": 15.0, "min": 1, "max": 120, "target": "file:gus", "fileKey": "AutoSavePeriodMinutes" },
+
+    { "key": "MODS", "label": "CurseForge mod IDs", "group": "Mods", "type": "string", "default": "", "help": "Comma-separated CurseForge project IDs. ASA does not use Steam Workshop.", "target": "arg" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": { "platforms": ["upload"], "installPath": "ShooterGame/Binaries/Win64/ShooterGame/Mods", "loader": "CurseForge (server-fetched)", "enableEnv": "MODS" },
+  "data": { "root": "/gamedata", "saves": "ShooterGame/Saved/SavedArks", "backupPaths": ["ShooterGame/Saved/SavedArks", "ShooterGame/Saved/Config"] },
+  "resources": { "ramGb": 24, "diskGb": 60, "cpu": 6 }
+}

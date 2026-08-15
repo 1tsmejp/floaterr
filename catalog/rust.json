@@ -1,0 +1,99 @@
+{
+  "$schema": "./_schema.json",
+  "id": "rust",
+  "name": "Rust",
+  "icon": "🔫",
+  "blurb": "Hardcore multiplayer survival. Native Linux, WebSocket RCON, Oxide/Carbon mods.",
+  "tags": ["survival", "pvp", "sandbox"],
+  "confidence": "probable",
+  "notes": "Rust is memory hungry — budget 12-16 GB for a 3500-size map and expect a wipe cycle. RCON is Rust's own WebSocket protocol, not Valve RCON; keep the RCON port bound to localhost.",
+  "docs": "https://wiki.facepunch.com/rust/Creating-a-server",
+
+  "steam": { "serverAppId": 258550, "clientAppId": 252490, "platform": "linux", "auth": "anonymous" },
+  "detect": {"imagePatterns":["rust"],"envKeys":["RCON_PASSWORD","SERVER_IDENTITY","RUST_SERVER_IDENTITY"],"ports":[28015,28016]},
+
+
+  "runtime": {
+    "kind": "linux",
+    "executable": "RustDedicated",
+    "args": [
+      "-batchmode", "-nographics", "-logfile", "/gamedata/server-console.log",
+      "+server.port", "{{GAME_PORT}}",
+      "+server.queryport", "{{QUERY_PORT}}",
+      "+server.identity", "{{SERVER_IDENTITY}}",
+      "+server.hostname", "{{SERVER_NAME}}",
+      "+server.description", "{{SERVER_DESCRIPTION}}",
+      "+server.url", "{{SERVER_URL}}",
+      "+server.headerimage", "{{SERVER_HEADER_IMAGE}}",
+      "+server.maxplayers", "{{MAX_PLAYERS}}",
+      "+server.worldsize", "{{WORLD_SIZE}}",
+      "+server.seed", "{{WORLD_SEED}}",
+      "+server.saveinterval", "{{SAVE_INTERVAL}}",
+      "+rcon.port", "{{RCON_PORT}}",
+      "+rcon.password", "{{RCON_PASSWORD}}",
+      "+rcon.web", "1",
+      "+app.port", "{{APP_PORT}}"
+    ],
+    "env": { "LD_LIBRARY_PATH": "/gamedata/RustDedicated_Data/Plugins/x86_64:/gamedata" },
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 120,
+    "processMatch": "RustDedicated",
+    "readyLog": "Server startup complete|SteamServer Initialized"
+  },
+
+  "ports": [
+    { "name": "game", "container": 28015, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 28017, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "rcon", "container": 28016, "proto": "tcp", "env": "RCON_PORT", "public": false, "sameHostPort": true, "label": "RCON (never forward)" },
+    { "name": "app", "container": 28082, "proto": "tcp", "env": "APP_PORT", "public": true, "sameHostPort": true, "label": "Rust+ companion app" }
+  ],
+
+  "control": {
+    "type": "rcon-ws",
+    "port": "rcon",
+    "passwordEnv": "RCON_PASSWORD",
+    "capabilities": ["info", "players", "announce", "save", "kick", "ban", "unban", "command"],
+    "commands": {
+      "announce": "say {{message}}",
+      "save": "server.save",
+      "players": "playerlist",
+      "kick": "kick \"{{id}}\" \"{{message}}\"",
+      "ban": "banid \"{{id}}\" \"{{message}}\"",
+      "unban": "unban \"{{id}}\""
+    }
+  },
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "A Floaterr Rust Server", "maxLength": 100, "required": true, "target": "arg" },
+    { "key": "SERVER_DESCRIPTION", "label": "Description", "group": "General", "type": "text", "default": "Powered by Floaterr", "maxLength": 1000, "target": "arg" },
+    { "key": "SERVER_URL", "label": "Website URL", "group": "General", "type": "string", "default": "", "target": "arg" },
+    { "key": "SERVER_HEADER_IMAGE", "label": "Header image URL", "group": "General", "type": "string", "default": "", "help": "512x256 PNG/JPG shown in the server browser.", "target": "arg" },
+    { "key": "SERVER_IDENTITY", "label": "Server identity", "group": "General", "type": "string", "default": "floaterr", "pattern": "^[a-z0-9_-]{1,24}$", "help": "Names the save folder. Changing it starts a fresh server.", "target": "arg" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 100, "min": 1, "max": 500, "target": "arg" },
+
+    { "key": "WORLD_SIZE", "label": "Map size", "group": "World", "type": "int", "default": 3500, "min": 1000, "max": 6000, "help": "Bigger maps cost RAM roughly linearly. 3500 is the common sweet spot.", "target": "arg" },
+    { "key": "WORLD_SEED", "label": "Map seed", "group": "World", "type": "int", "default": 1234567, "min": 0, "max": 2147483647, "target": "arg" },
+    { "key": "SAVE_INTERVAL", "label": "Save interval (s)", "group": "World", "type": "int", "default": 300, "min": 60, "max": 3600, "target": "arg" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 28015, "portRef": "game", "target": "arg" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 28017, "portRef": "query", "target": "arg" },
+    { "key": "RCON_PORT", "label": "RCON port", "group": "Network", "type": "port", "default": 28016, "portRef": "rcon", "advanced": true, "target": "arg" },
+    { "key": "RCON_PASSWORD", "label": "RCON password", "group": "Network", "type": "password", "default": "", "required": true, "help": "Floaterr uses this for announcements, the player list and clean saves.", "target": "arg" },
+    { "key": "APP_PORT", "label": "Rust+ app port", "group": "Network", "type": "port", "default": 28082, "portRef": "app", "advanced": true, "target": "arg" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "help": "Rust force-wipes clients on every monthly update; keep this on.", "restartRequired": false, "target": "env" },
+    { "key": "AUTO_UPDATE_ENABLED", "label": "Auto-update", "group": "Operations", "type": "bool", "default": false, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 120, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["oxide", "upload"],
+    "installPath": "oxide/plugins",
+    "loader": "Oxide/uMod or Carbon",
+    "notes": "Rust does not use Steam Workshop for server mods. Install the Oxide (uMod) or Carbon loader over the server files, then drop .cs plugins into oxide/plugins — they hot-load without a restart."
+  },
+
+  "data": { "root": "/gamedata", "saves": "server", "backupPaths": ["server", "oxide/config", "oxide/data"], "logs": "server-console.log" },
+  "resources": { "ramGb": 16, "diskGb": 20, "cpu": 4 }
+}

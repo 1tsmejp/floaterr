@@ -1,0 +1,273 @@
+/* Floaterr UI — dark only, phone-first.
+ *
+ * There is deliberately no light theme. This is a server console: it gets left
+ * open on a second monitor and checked at 2am, and the old `prefers-color-scheme:
+ * light` branch meant anyone on a light-mode OS got a wall of white. Committing
+ * to one dark palette also means every colour below is the colour that ships,
+ * rather than two half-tuned sets.
+ *
+ * Palette: Docker blue (#2496ed, their brand blue) as the single accent, over a
+ * deep navy-slate rather than neutral grey — it reads as "infrastructure" while
+ * the cyan/green status glows do the gaming half of the job.
+ *
+ * Joe administers from a phone, so every control is a >=40px thumb target and
+ * nothing depends on hover. */
+
+:root {
+  /* surfaces, darkest to lightest */
+  --bg:       #070b12;
+  --bg-glow:  #0d1626;
+  --panel:    #0f1826;
+  --panel2:   #16223a;
+  --line:     #22314c;
+  --line-hi:  #2f426b;
+
+  /* text */
+  --text:     #e6edf7;
+  --dim:      #8397b5;
+  --faint:    #5b6d8a;
+
+  /* accent — Docker blue */
+  --accent:     #2496ed;
+  --accent-hi:  #57b4ff;
+  --accent-dim: #12304f;
+  --accent-glow: rgba(36, 150, 237, .35);
+
+  /* status */
+  --ok:   #34d399;
+  --warn: #f5b342;
+  --bad:  #ff6b6b;
+
+  --radius: 12px;
+  --pad: 14px;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--bg); }
+
+body {
+  margin: 0;
+  color: var(--text);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding-bottom: env(safe-area-inset-bottom);
+  /* Two very soft pools of light so a full-screen dark page is not a flat void. */
+  background:
+    radial-gradient(1100px 600px at 15% -10%, var(--bg-glow) 0%, transparent 60%),
+    radial-gradient(900px 500px at 110% 0%, #0b1a2e 0%, transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+
+/* ---------------------------------------------------------------- top bar */
+.topbar {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px var(--pad); padding-top: calc(10px + env(safe-area-inset-top));
+  background: linear-gradient(180deg, rgba(15,24,38,.96), rgba(15,24,38,.86));
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 0 rgba(36,150,237,.14), 0 8px 24px rgba(0,0,0,.45);
+  flex-wrap: wrap;
+}
+.brand {
+  background: none; border: 0; padding: 0; min-height: 0;
+  color: var(--text); font-size: 17px; font-weight: 650;
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  letter-spacing: .2px;
+}
+.brand:hover { border: 0; }
+.logo { font-size: 21px; filter: drop-shadow(0 0 8px var(--accent-glow)); }
+.brandname { background: linear-gradient(90deg, var(--text), var(--accent-hi)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+.tabs { display: flex; gap: 4px; margin-left: auto; }
+.tabs button {
+  background: transparent; border: 1px solid transparent; color: var(--dim);
+  padding: 7px 13px; border-radius: 999px; font-size: 14px; cursor: pointer; min-height: 36px;
+}
+.tabs button:hover { color: var(--text); border-color: var(--line); }
+.tabs button.active {
+  background: var(--accent-dim); color: var(--accent-hi);
+  border-color: rgba(36,150,237,.45);
+  box-shadow: inset 0 0 12px rgba(36,150,237,.12);
+}
+
+.hostbadge {
+  width: 100%; font-size: 12px; color: var(--faint);
+  display: flex; gap: 12px; flex-wrap: wrap; padding-top: 2px;
+}
+.hostbadge .bad { color: var(--bad); }
+
+main { padding: var(--pad); max-width: 1100px; margin: 0 auto; }
+
+/* ---------------------------------------------------------------- primitives */
+h1 { font-size: 20px; margin: 4px 0 14px; letter-spacing: .2px; }
+h2 { font-size: 16px; margin: 22px 0 10px; }
+h3 { font-size: 14px; margin: 0 0 6px; color: var(--text); }
+p.hint { color: var(--dim); font-size: 13px; margin: 4px 0 14px; }
+a { color: var(--accent-hi); }
+
+.card {
+  background: linear-gradient(180deg, var(--panel), #0d1523);
+  border: 1px solid var(--line);
+  border-radius: var(--radius); padding: var(--pad); margin-bottom: 12px;
+  box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 4px 16px rgba(0,0,0,.35);
+}
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.spread { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.muted { color: var(--dim); }
+.small { font-size: 13px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+
+button, .btn {
+  background: linear-gradient(180deg, var(--panel2), #131d31);
+  color: var(--text); border: 1px solid var(--line-hi);
+  padding: 9px 14px; border-radius: 9px; font-size: 14px; cursor: pointer;
+  min-height: 40px; /* thumb target */
+  transition: border-color .15s, box-shadow .15s, transform .06s;
+}
+button:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(36,150,237,.10); }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button.primary {
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
+  border-color: #1b7fcc; color: #04121f; font-weight: 650;
+  box-shadow: 0 2px 14px var(--accent-glow);
+}
+button.primary:hover:not(:disabled) { box-shadow: 0 2px 20px rgba(36,150,237,.55); }
+button.danger { color: var(--bad); border-color: rgba(255,107,107,.4); background: linear-gradient(180deg, #23161c, #1a1016); }
+button.danger:hover:not(:disabled) { border-color: var(--bad); box-shadow: 0 0 0 3px rgba(255,107,107,.10); }
+button.ghost { background: transparent; border-color: var(--line); }
+button.tiny { padding: 5px 9px; min-height: 32px; font-size: 12.5px; }
+
+input, select, textarea {
+  background: #08101c; color: var(--text); border: 1px solid var(--line-hi);
+  border-radius: 9px; padding: 9px 11px; font-size: 15px; width: 100%; min-height: 40px;
+  font-family: inherit;
+}
+textarea { min-height: 90px; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--faint); }
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(36,150,237,.18);
+}
+label { display: block; font-size: 13px; color: var(--dim); margin-bottom: 5px; }
+.field { margin-bottom: 13px; }
+.field .help { font-size: 12px; color: var(--faint); margin-top: 4px; }
+.field.invalid input, .field.invalid select { border-color: var(--bad); }
+.field .err { color: var(--bad); font-size: 12px; margin-top: 4px; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+  padding: 3px 9px; border-radius: 999px;
+  background: #101a2b; color: var(--dim); border: 1px solid var(--line);
+}
+.pill.ok     { color: var(--ok);   border-color: rgba(52,211,153,.35);  background: rgba(52,211,153,.08); }
+.pill.warn   { color: var(--warn); border-color: rgba(245,179,66,.35);  background: rgba(245,179,66,.08); }
+.pill.bad    { color: var(--bad);  border-color: rgba(255,107,107,.35); background: rgba(255,107,107,.08); }
+.pill.accent { color: var(--accent-hi); border-color: rgba(36,150,237,.4); background: var(--accent-dim); }
+
+/* Status light. The glow is the fastest thing to read on a dashboard glanced
+   at from across a room, so it carries more weight than the label beside it. */
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); display: inline-block; }
+.dot.running  { background: var(--ok);   box-shadow: 0 0 8px var(--ok); }
+.dot.starting { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation: pulse 1.4s infinite; }
+.dot.failed   { background: var(--bad);  box-shadow: 0 0 8px var(--bad); }
+@keyframes pulse { 50% { opacity: .25; } }
+
+/* ---------------------------------------------------------------- game cards */
+.gamecard { cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .1s; }
+.gamecard:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 26px rgba(0,0,0,.5), 0 0 0 1px rgba(36,150,237,.25);
+  transform: translateY(-2px);
+}
+.gamecard .icon { font-size: 30px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+.gamecard .name { font-weight: 620; }
+.gamecard .blurb { font-size: 13px; color: var(--dim); margin: 6px 0 10px; }
+
+/* ---------------------------------------------------------------- server cards */
+.servercard { border-left: 3px solid var(--line-hi); }
+.servercard .title { font-weight: 640; font-size: 16px; }
+.servercard .meta { font-size: 12.5px; color: var(--dim); }
+.playerchips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+
+/* ---------------------------------------------------------------- sub tabs */
+.subtabs {
+  display: flex; gap: 4px; overflow-x: auto; margin: 0 0 14px; padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs button { white-space: nowrap; border-radius: 999px; padding: 7px 14px; min-height: 36px; }
+.subtabs button.active {
+  background: var(--accent-dim); color: var(--accent-hi);
+  border-color: rgba(36,150,237,.45);
+}
+
+/* ---------------------------------------------------------------- logs/console */
+pre.log {
+  background: #04080f; color: #b7c6da;
+  border: 1px solid var(--line); border-radius: 9px;
+  padding: 11px; overflow: auto; max-height: 60vh; font-size: 12px; line-height: 1.45;
+  white-space: pre-wrap; word-break: break-word; margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  box-shadow: inset 0 0 40px rgba(0,0,0,.5);
+}
+
+/* ---------------------------------------------------------------- deploy steps */
+.steps { list-style: none; padding: 0; margin: 0; }
+.steps li { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.steps li:last-child { border-bottom: 0; }
+.steps .s { width: 18px; text-align: center; flex: none; color: var(--dim); }
+.steps .d { color: var(--faint); font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- modal */
+dialog {
+  border: 1px solid var(--line-hi); border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel), #0b1220);
+  color: var(--text); padding: 0; width: min(680px, 94vw); max-height: 88vh;
+  box-shadow: 0 24px 70px rgba(0,0,0,.7);
+}
+dialog::backdrop { background: rgba(3,7,14,.72); backdrop-filter: blur(2px); }
+.modalbody { padding: var(--pad); overflow: auto; max-height: 88vh; }
+
+/* ---------------------------------------------------------------- toasts */
+.toasts {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 100;
+  display: flex; flex-direction: column; gap: 8px; width: min(560px, 94vw);
+}
+.toast {
+  background: linear-gradient(180deg, var(--panel2), #101a2b);
+  border: 1px solid var(--line-hi); border-left: 3px solid var(--accent);
+  border-radius: 10px; padding: 11px 13px; font-size: 14px;
+  box-shadow: 0 10px 34px rgba(0,0,0,.6);
+}
+.toast.bad { border-left-color: var(--bad); }
+.toast.ok  { border-left-color: var(--ok); }
+
+/* ---------------------------------------------------------------- misc */
+/* The Steam QR block keeps a white background on purpose — phone cameras need
+   the contrast, and a "themed" QR code is one that will not scan. */
+.qr {
+  font-family: ui-monospace, monospace; font-size: 7px; line-height: 7px;
+  letter-spacing: 0; white-space: pre;
+  background: #fff; color: #000; padding: 12px; border-radius: 8px; overflow: auto;
+}
+.empty { text-align: center; color: var(--faint); padding: 40px 16px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+th { color: var(--dim); font-weight: 500; font-size: 12px; }
+tr:last-child td { border-bottom: 0; }
+
+.scroller { overflow-x: auto; }
+.split { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .split { grid-template-columns: 1fr 1fr; } }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: #3b5580; }

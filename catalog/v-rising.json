@@ -1,0 +1,89 @@
+{
+  "$schema": "./_schema.json",
+  "id": "v-rising",
+  "name": "V Rising",
+  "icon": "🧛",
+  "blurb": "Vampire survival ARPG. Windows-only server build, run under Wine.",
+  "tags": ["survival", "pvp", "arpg"],
+  "confidence": "probable",
+  "notes": "Stunlock only ship a Windows dedicated server, so this runs under Wine. Settings live in two JSON files under the save folder (ServerHostSettings.json for hosting, ServerGameSettings.json for rules) — Floaterr merges into both rather than overwriting, so hand edits survive.",
+  "docs": "https://github.com/StunlockStudios/vrising-dedicated-server-instructions",
+
+  "steam": { "serverAppId": 1829350, "clientAppId": 1604030, "platform": "windows", "auth": "anonymous" },
+  "detect": {"imagePatterns":["vrising","v-rising"],"envKeys":["SERVERNAME","WORLDNAME"],"ports":[9876,9877]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "executable": "VRisingServer.exe",
+    "args": [
+      "-persistentDataPath", "/gamedata/save",
+      "-serverName", "{{SERVER_NAME}}",
+      "-saveName", "{{WORLD_NAME}}",
+      "-logFile", "/gamedata/VRisingServer.log"
+    ],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 90,
+    "processMatch": "VRisingServer.exe",
+    "winetricks": ["vcrun2022"],
+    "readyLog": "Server Setup Complete|HostGame.*Success"
+  },
+
+  "ports": [
+    { "name": "game", "container": 9876, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 9877, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "rcon", "container": 25575, "proto": "tcp", "env": "RCON_PORT", "public": false, "sameHostPort": true, "label": "RCON (never forward)" }
+  ],
+
+  "control": {
+    "type": "a2s",
+    "port": "query",
+    "capabilities": ["info", "players"]
+  },
+
+  "configFiles": [
+    { "id": "host", "path": "save/Settings/ServerHostSettings.json", "format": "json", "template": "{}\n" },
+    { "id": "game", "path": "save/Settings/ServerGameSettings.json", "format": "json", "template": "{}\n" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr V Rising", "maxLength": 60, "required": true, "target": "arg" },
+    { "key": "WORLD_NAME", "label": "Save name", "group": "General", "type": "string", "default": "world1", "pattern": "^[A-Za-z0-9_-]{1,32}$", "help": "Changing this starts a NEW world.", "target": "arg" },
+    { "key": "DESCRIPTION", "label": "Description", "group": "General", "type": "text", "default": "Powered by Floaterr", "target": "file:host", "fileKey": "Description" },
+    { "key": "PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:host", "fileKey": "Password" },
+    { "key": "MAX_CONNECTED_USERS", "label": "Max players", "group": "General", "type": "int", "default": 40, "min": 1, "max": 100, "target": "file:host", "fileKey": "MaxConnectedUsers" },
+    { "key": "MAX_CONNECTED_ADMINS", "label": "Admin slots", "group": "General", "type": "int", "default": 4, "min": 0, "max": 20, "advanced": true, "target": "file:host", "fileKey": "MaxConnectedAdmins" },
+    { "key": "LIST_ON_STEAM", "label": "List on Steam", "group": "General", "type": "bool", "default": true, "target": "file:host", "fileKey": "ListOnSteam" },
+    { "key": "LIST_ON_EOS", "label": "List on Epic (EOS)", "group": "General", "type": "bool", "default": true, "target": "file:host", "fileKey": "ListOnEOS" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 9876, "portRef": "game", "target": "file:host", "fileKey": "Port" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 9877, "portRef": "query", "target": "file:host", "fileKey": "QueryPort" },
+    { "key": "RCON_ENABLED", "label": "Enable RCON", "group": "Network", "type": "bool", "default": false, "advanced": true, "target": "file:host", "fileKey": "Rcon.Enabled" },
+    { "key": "RCON_PORT", "label": "RCON port", "group": "Network", "type": "port", "default": 25575, "portRef": "rcon", "advanced": true, "target": "file:host", "fileKey": "Rcon.Port" },
+    { "key": "RCON_PASSWORD", "label": "RCON password", "group": "Network", "type": "password", "default": "", "advanced": true, "target": "file:host", "fileKey": "Rcon.Password" },
+
+    { "key": "GAME_MODE_TYPE", "label": "Game mode", "group": "Gameplay", "type": "enum", "enum": ["PvE", "PvP"], "default": "PvE", "target": "file:game", "fileKey": "GameModeType" },
+    { "key": "CLAN_SIZE", "label": "Clan size", "group": "Gameplay", "type": "int", "default": 4, "min": 1, "max": 50, "target": "file:game", "fileKey": "ClanSize" },
+    { "key": "CASTLE_DAMAGE_MODE", "label": "Castle damage", "group": "Gameplay", "type": "enum", "enum": ["Never", "TimeRestricted", "Always"], "default": "TimeRestricted", "target": "file:game", "fileKey": "CastleDamageMode" },
+    { "key": "SIEGE_WEAPON_HEALTH", "label": "Siege weapon health", "group": "Gameplay", "type": "enum", "enum": ["VeryLow", "Low", "Normal", "High", "VeryHigh", "MegaHigh"], "default": "Normal", "target": "file:game", "fileKey": "SiegeWeaponHealth" },
+    { "key": "DEATH_CONTAINER_PERMISSION", "label": "Death container looting", "group": "Gameplay", "type": "enum", "enum": ["Anyone", "ClanMembers", "OnlySelf"], "default": "ClanMembers", "target": "file:game", "fileKey": "DeathContainerPermission" },
+    { "key": "BLOOD_BOUND_EQUIPMENT", "label": "Blood-bound equipment", "group": "Gameplay", "type": "bool", "default": true, "target": "file:game", "fileKey": "BloodBoundEquipment" },
+    { "key": "INVENTORY_STACKS_MODIFIER", "label": "Inventory stack multiplier", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:game", "fileKey": "InventoryStacksModifier" },
+    { "key": "UNIT_STATS_MODIFIER", "label": "Enemy stat multiplier", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:game", "fileKey": "UnitStatModifiers_Global.MaxHealthModifier" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "AUTO_UPDATE_ENABLED", "label": "Auto-update", "group": "Operations", "type": "bool", "default": false, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["thunderstore", "upload"],
+    "installPath": "BepInEx/plugins",
+    "loader": "BepInEx (VRising Thunderstore community)",
+    "notes": "Server-side plugins go in BepInEx/plugins. Most gameplay mods must also be installed by every connecting client."
+  },
+
+  "data": { "root": "/gamedata", "saves": "save", "backupPaths": ["save"], "logs": "VRisingServer.log" },
+  "resources": { "ramGb": 8, "diskGb": 10, "cpu": 4 }
+}

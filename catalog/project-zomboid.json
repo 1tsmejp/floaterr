@@ -1,0 +1,90 @@
+{
+  "$schema": "./_schema.json",
+  "id": "project-zomboid",
+  "name": "Project Zomboid",
+  "icon": "🧠",
+  "blurb": "Isometric zombie survival. Native Linux server with Valve RCON and Workshop mods.",
+  "tags": ["survival", "zombies", "co-op", "sandbox"],
+  "confidence": "probable",
+  "notes": "PZ keeps its config in ~/Zomboid/Server/<name>.ini, not in the game directory — the runtime points $HOME at the data volume so it persists. Workshop mods need BOTH the Workshop item id (WorkshopItems) and the mod id (Mods); Floaterr's Mods tab writes both.",
+  "docs": "https://pzwiki.net/wiki/Dedicated_server",
+
+  "steam": { "serverAppId": 380870, "clientAppId": 108600, "platform": "linux", "auth": "anonymous" },
+  "detect": {"imagePatterns":["zomboid","pzserver"],"ports":[16261,16262]},
+
+
+  "runtime": {
+    "kind": "linux",
+    "executable": "start-server.sh",
+    "args": ["-servername", "{{SERVER_NAME_ID}}", "-adminpassword", "{{ADMIN_PASSWORD}}", "-cachedir=/gamedata/Zomboid"],
+    "env": { "HOME": "/gamedata", "LD_LIBRARY_PATH": "/gamedata/linux64:/gamedata/natives:/gamedata" },
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 120,
+    "processMatch": "ProjectZomboid",
+    "readyLog": "SERVER STARTED|Server Steam ID"
+  },
+
+  "ports": [
+    { "name": "game", "container": 16261, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "game2", "container": 16262, "proto": "udp", "env": "GAME_PORT2", "public": true, "sameHostPort": true, "label": "Game (+1)" },
+    { "name": "rcon", "container": 27015, "proto": "tcp", "env": "RCON_PORT", "public": false, "sameHostPort": true, "label": "RCON (never forward)" }
+  ],
+
+  "control": {
+    "type": "source-rcon",
+    "port": "rcon",
+    "passwordEnv": "RCON_PASSWORD",
+    "capabilities": ["players", "announce", "save", "kick", "ban", "unban", "command"],
+    "commands": {
+      "announce": "servermsg \"{{message}}\"",
+      "save": "save",
+      "players": "players",
+      "kick": "kickuser \"{{id}}\" -r \"{{message}}\"",
+      "ban": "banuser \"{{id}}\" -r \"{{message}}\"",
+      "unban": "unbanuser \"{{id}}\""
+    },
+    "playersPattern": "^-(?<name>.+)$"
+  },
+
+  "configFiles": [
+    { "id": "main", "path": "Zomboid/Server/floaterr.ini", "format": "kv", "template": "" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME_ID", "label": "Server config name", "group": "General", "type": "string", "default": "floaterr", "pattern": "^[a-z0-9_-]{1,24}$", "help": "Names the config and save folder. Changing it starts a NEW world.", "target": "arg" },
+    { "key": "PUBLIC_NAME", "label": "Public server name", "group": "General", "type": "string", "default": "Floaterr Zomboid", "maxLength": 60, "target": "file:main", "fileKey": "PublicName" },
+    { "key": "PUBLIC_DESCRIPTION", "label": "Description", "group": "General", "type": "text", "default": "", "target": "file:main", "fileKey": "PublicDescription" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:main", "fileKey": "Password" },
+    { "key": "ADMIN_PASSWORD", "label": "Admin password", "group": "General", "type": "password", "default": "", "required": true, "target": "arg" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 16, "min": 1, "max": 100, "target": "file:main", "fileKey": "MaxPlayers" },
+    { "key": "PUBLIC", "label": "List publicly", "group": "General", "type": "bool", "default": true, "target": "file:main", "fileKey": "Public" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 16261, "portRef": "game", "target": "file:main", "fileKey": "DefaultPort" },
+    { "key": "RCON_PORT", "label": "RCON port", "group": "Network", "type": "port", "default": 27015, "portRef": "rcon", "advanced": true, "target": "file:main", "fileKey": "RCONPort" },
+    { "key": "RCON_PASSWORD", "label": "RCON password", "group": "Network", "type": "password", "default": "", "required": true, "target": "file:main", "fileKey": "RCONPassword" },
+
+    { "key": "PVP", "label": "PvP", "group": "Gameplay", "type": "bool", "default": false, "target": "file:main", "fileKey": "PVP" },
+    { "key": "PAUSE_EMPTY", "label": "Pause when empty", "group": "Gameplay", "type": "bool", "default": true, "target": "file:main", "fileKey": "PauseEmpty" },
+    { "key": "SAVE_WORLD_EVERY_MINUTES", "label": "Save interval (min)", "group": "Gameplay", "type": "int", "default": 0, "min": 0, "max": 120, "advanced": true, "target": "file:main", "fileKey": "SaveWorldEveryMinutes" },
+    { "key": "SAFETY_SYSTEM", "label": "PvP safety system", "group": "Gameplay", "type": "bool", "default": true, "advanced": true, "target": "file:main", "fileKey": "SafetySystem" },
+    { "key": "GLOBAL_CHAT", "label": "Global chat", "group": "Gameplay", "type": "bool", "default": true, "target": "file:main", "fileKey": "GlobalChat" },
+
+    { "key": "MODS", "label": "Mod IDs", "group": "Mods", "type": "string", "default": "", "help": "Semicolon-separated mod ids (not Workshop ids).", "target": "file:main", "fileKey": "Mods" },
+    { "key": "WORKSHOP_ITEMS", "label": "Workshop item IDs", "group": "Mods", "type": "string", "default": "", "help": "Semicolon-separated Workshop ids the server downloads on boot.", "target": "file:main", "fileKey": "WorkshopItems" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["workshop", "upload"],
+    "workshopAppId": 108600,
+    "installPath": "Zomboid/Workshop",
+    "loader": "built-in (WorkshopItems + Mods)",
+    "enableEnv": "WORKSHOP_ITEMS"
+  },
+
+  "data": { "root": "/gamedata", "saves": "Zomboid/Saves", "backupPaths": ["Zomboid/Saves", "Zomboid/Server", "Zomboid/db"], "logs": "Zomboid/Logs" },
+  "resources": { "ramGb": 8, "diskGb": 10, "cpu": 2 }
+}

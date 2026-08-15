@@ -1,0 +1,80 @@
+# Floaterr — Docker game-server manager.
+#
+#   cp .env.example .env      # set MANAGER_PASSWORD and FLOATERR_AGENT_TOKEN
+#   docker compose up -d --build
+#   open http://<host>:8250
+#
+# Two things here are load-bearing:
+#
+#  1. FLOATERR_STACKS_DIR is bind-mounted at the SAME path on host and in the
+#     container. `docker compose` resolves a stack's relative bind mounts
+#     against the compose file's directory, and the daemon then interprets
+#     that path on the HOST — so the two must agree or generated servers fail
+#     to mount their game definition.
+#  2. floaterr_net is an external network shared with every game stack, which
+#     is how the manager reaches an agent by container name instead of
+#     publishing a management port per server.
+name: floaterr
+
+services:
+  manager:
+    build: .
+    image: floaterr/manager:latest
+    container_name: floaterr-manager
+    restart: unless-stopped
+    ports:
+      - "${FLOATERR_PORT:-8250}:8250"
+    environment:
+      MANAGER_PASSWORD: "${MANAGER_PASSWORD:?set MANAGER_PASSWORD in .env}"
+      FLOATERR_AGENT_TOKEN: "${FLOATERR_AGENT_TOKEN:?set FLOATERR_AGENT_TOKEN in .env}"
+      FLOATERR_STACKS_DIR: "${FLOATERR_STACKS_DIR:-/opt/floaterr/stacks}"
+      FLOATERR_NETWORK: floaterr_net
+      FLOATERR_RUNTIME_LINUX: "${FLOATERR_RUNTIME_LINUX:-floaterr/runtime:linux}"
+      FLOATERR_RUNTIME_WINE: "${FLOATERR_RUNTIME_WINE:-floaterr/runtime:wine}"
+      # How the manager reaches ADOPTED containers: they are on their own
+      # networks, so the only address that always works is the host's published
+      # port. Requires the extra_hosts entry below on Linux.
+      FLOATERR_HOST_ADDRESS: "${FLOATERR_HOST_ADDRESS:-host.docker.internal}"
+      TZ: "${TZ:-UTC}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - manager_data:/data
+      # Identical path on both sides — see note above.
+      - "${FLOATERR_STACKS_DIR:-/opt/floaterr/stacks}:${FLOATERR_STACKS_DIR:-/opt/floaterr/stacks}"
+    networks:
+      - floaterr_net
+    depends_on:
+      - steam
+
+  # Holds one Steam session for the whole manager: Workshop downloads and
+  # installs of servers Steam will not hand out anonymously. It runs the same
+  # runtime image (which already ships steamcmd and DepotDownloader) but never
+  # launches a game — the manager execs into it for the QR sign-in.
+  steam:
+    image: "${FLOATERR_RUNTIME_LINUX:-floaterr/runtime:linux}"
+    container_name: floaterr-steam
+    restart: unless-stopped
+    entrypoint: ["sleep", "infinity"]
+    # The runtime image health-checks its agent on :8300; this container runs no
+    # agent by design, so inherit that check and it sits "unhealthy" forever and
+    # trains you to ignore the column that matters.
+    healthcheck:
+      disable: true
+    environment:
+      HOME: /steam-session
+    volumes:
+      - floaterr_steam:/steam-session
+    networks:
+      - floaterr_net
+
+volumes:
+  manager_data:
+    name: floaterr_manager_data
+  floaterr_steam:
+    name: floaterr_steam
+
+networks:
+  floaterr_net:
+    name: floaterr_net

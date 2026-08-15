@@ -1,0 +1,75 @@
+{
+  "$schema": "./_schema.json",
+  "id": "valheim",
+  "name": "Valheim",
+  "icon": "🪓",
+  "blurb": "Viking survival. Native Linux server, BepInEx mods via Thunderstore.",
+  "tags": ["survival", "co-op", "sandbox"],
+  "confidence": "verified",
+  "notes": "Valheim only flushes the world to disk on SIGINT — a plain SIGTERM can lose up to 20 minutes of progress. Floaterr sends SIGINT and waits 120s. The server has no remote console, so player counts come from the Steam query port — and that responder is only started when 'List publicly' is 1. With PUBLIC=0 the query port is bound but silent, so the dashboard will show no player list (verified against a live server). The world takes ~90s to generate on first boot before the query port answers.",
+  "docs": "https://valheim.fandom.com/wiki/Dedicated_servers",
+
+  "steam": { "serverAppId": 896660, "clientAppId": 892970, "platform": "linux", "auth": "anonymous" },
+  "detect": {"imagePatterns":["valheim"],"envKeys":["SERVER_NAME","WORLD_NAME"],"ports":[2456,2457]},
+
+
+  "runtime": {
+    "kind": "linux",
+    "executable": "valheim_server.x86_64",
+    "args": [
+      "-nographics", "-batchmode",
+      "-name", "{{SERVER_NAME}}",
+      "-port", "{{GAME_PORT}}",
+      "-world", "{{WORLD_NAME}}",
+      "-password", "{{SERVER_PASSWORD}}",
+      "-savedir", "/gamedata/save",
+      "-public", "{{PUBLIC}}"
+    ],
+    "conditionalArgs": [
+      { "when": "CROSSPLAY==true", "args": ["-crossplay"] },
+      { "when": "PRESET!=", "args": ["-preset", "{{PRESET}}"] }
+    ],
+    "env": {
+      "LD_LIBRARY_PATH": "/gamedata/linux64:/gamedata",
+      "SteamAppId": "892970"
+    },
+    "stopSignal": "SIGINT",
+    "stopGraceSeconds": 120,
+    "processMatch": "valheim_server",
+    "readyLog": "Game server connected|DungeonDB Start"
+  },
+
+  "ports": [
+    { "name": "game", "container": 2456, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 2457, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query (game port + 1)" }
+  ],
+
+  "control": { "type": "a2s", "port": "query", "capabilities": ["info", "players"] },
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr Valheim", "maxLength": 64, "required": true, "target": "arg" },
+    { "key": "WORLD_NAME", "label": "World name", "group": "General", "type": "string", "default": "Dedicated", "pattern": "^[A-Za-z0-9_-]{1,32}$", "help": "Names the .db/.fwl save files. Changing it starts a NEW world.", "target": "arg" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "minLength": 5, "help": "Valheim requires at least 5 characters, and it must not appear in the server name.", "target": "arg" },
+    { "key": "PUBLIC", "label": "List publicly", "group": "General", "type": "enum", "enum": ["0", "1"], "default": "1", "help": "Also controls the Steam query responder: with 0, Floaterr cannot show a player list for this server.", "target": "arg" },
+    { "key": "CROSSPLAY", "label": "Crossplay", "group": "General", "type": "bool", "default": false, "help": "Enables the PlayFab network so Xbox/Game Pass players can join.", "target": "arg" },
+    { "key": "PRESET", "label": "World preset", "group": "Gameplay", "type": "enum", "enum": ["", "normal", "casual", "easy", "hard", "hardcore", "immersive", "hammer"], "default": "", "advanced": true, "target": "arg" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 2456, "portRef": "game", "help": "The query port is always this + 1.", "target": "arg" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 2457, "portRef": "query", "advanced": true, "target": "env" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "AUTO_UPDATE_ENABLED", "label": "Auto-update", "group": "Operations", "type": "bool", "default": false, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["thunderstore", "upload"],
+    "installPath": "BepInEx/plugins",
+    "loader": "BepInEx",
+    "notes": "Install BepInEx itself from Thunderstore first (denikson-BepInExPack_Valheim); plugins go under BepInEx/plugins. Every connecting client needs the same plugin set."
+  },
+
+  "data": { "root": "/gamedata", "saves": "save", "backupPaths": ["save"] },
+  "resources": { "ramGb": 4, "diskGb": 5, "cpu": 2 }
+}

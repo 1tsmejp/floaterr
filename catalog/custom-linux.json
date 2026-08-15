@@ -1,0 +1,48 @@
+{
+  "$schema": "./_schema.json",
+  "id": "custom-linux",
+  "name": "Custom (Linux server)",
+  "icon": "🧩",
+  "blurb": "Deploy any steamcmd Linux dedicated server by app-id. The escape hatch.",
+  "tags": ["custom", "advanced"],
+  "confidence": "verified",
+  "notes": "For any game not yet in the catalog. Supply the Steam app-id, the path to the server binary inside the install, and the launch arguments; Floaterr does the rest. If you get one working, copy this into catalog/<game>.json, fill in typed settings and it becomes a proper entry — that is exactly how the curated defs were written.",
+
+  "steam": { "serverAppId": null, "clientAppId": null, "platform": "linux", "auth": "anonymous" },
+
+  "runtime": {
+    "kind": "linux",
+    "executable": "{{SERVER_EXECUTABLE}}",
+    "args": [],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 60
+  },
+
+  "ports": [
+    { "name": "game", "container": 27015, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 27016, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "extra", "container": 28015, "proto": "tcp", "env": "EXTRA_PORT", "public": false, "sameHostPort": true, "label": "Spare (RCON/API)" }
+  ],
+
+  "control": { "type": "a2s", "port": "query", "capabilities": ["info", "players"] },
+
+  "settings": [
+    { "key": "STEAM_APP_ID", "label": "Steam app-id (server)", "group": "Install", "type": "int", "default": 0, "min": 0, "max": 99999999, "required": true, "help": "The DEDICATED SERVER app-id, which is usually not the game's store app-id. Find it on SteamDB.", "target": "env" },
+    { "key": "STEAM_BRANCH", "label": "Branch", "group": "Install", "type": "string", "default": "", "advanced": true, "help": "Leave blank for the public branch.", "target": "env" },
+    { "key": "SERVER_EXECUTABLE", "label": "Server binary", "group": "Install", "type": "string", "default": "", "required": true, "help": "Path to the executable inside the install, e.g. 'valheim_server.x86_64' or 'ShooterGame/Binaries/Linux/ShooterGameServer'.", "target": "env" },
+    { "key": "LAUNCH_ARGS", "label": "Launch arguments", "group": "Install", "type": "text", "default": "", "help": "Space-separated, quoted like a shell command line. {{GAME_PORT}} and any setting key are substituted.", "target": "env" },
+    { "key": "EXTRA_LD_LIBRARY_PATH", "label": "Extra LD_LIBRARY_PATH", "group": "Install", "type": "string", "default": "", "advanced": true, "help": "Many Unity servers need their own linux64 folder here.", "target": "env" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 27015, "portRef": "game", "target": "env" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 27016, "portRef": "query", "target": "env" },
+    { "key": "EXTRA_PORT", "label": "Spare port", "group": "Network", "type": "port", "default": 28015, "portRef": "extra", "advanced": true, "target": "env" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": { "platforms": ["upload"], "installPath": "mods" },
+  "data": { "root": "/gamedata", "saves": "", "backupPaths": [""] },
+  "resources": { "ramGb": 4, "diskGb": 10, "cpu": 2 }
+}

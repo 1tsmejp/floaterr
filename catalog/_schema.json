@@ -1,0 +1,262 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://floaterr.dev/schema/gamedef.json",
+  "title": "Floaterr game definition",
+  "description": "Everything Floaterr needs to install, configure, launch, control, mod and back up one dedicated game server. Adding a game means adding one of these files — no code, no image rebuild.",
+  "type": "object",
+  "required": ["id", "name", "steam", "runtime", "ports", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,30}$",
+      "description": "Catalog key. Must match the filename."
+    },
+    "name": { "type": "string", "minLength": 1 },
+    "icon": { "type": "string", "description": "Emoji shown on the game card." },
+    "blurb": { "type": "string", "description": "One line shown under the name in the library." },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "confidence": {
+      "enum": ["verified", "probable", "unverified"],
+      "default": "unverified",
+      "description": "verified = booted successfully by a human; probable = app-id and paths from docs; unverified = confirm before trusting. tools/verify-catalog.js checks app-ids against Steam."
+    },
+    "notes": { "type": "string", "description": "Operator-facing caveats, shown in the deploy wizard." },
+    "docs": { "type": "string", "format": "uri" },
+
+    "steam": {
+      "type": "object",
+      "required": ["serverAppId"],
+      "additionalProperties": false,
+      "properties": {
+        "serverAppId": { "type": ["integer", "null"], "description": "steamcmd app_update target. null = not distributed via steamcmd (see install.method)." },
+        "clientAppId": { "type": ["integer", "null"], "description": "Used for Workshop queries and ownership checks; often differs from the server app." },
+        "platform": { "enum": ["linux", "windows"], "default": "linux", "description": "steamcmd @sSteamCmdForcePlatformType" },
+        "auth": { "enum": ["anonymous", "account"], "default": "anonymous", "description": "account = Steam will not serve this depot anonymously; the install runs through the manager's Steam session." },
+        "branch": { "type": ["string", "null"], "description": "Steam beta branch name, e.g. 'public-test'." },
+        "branchPassword": { "type": ["string", "null"] },
+        "validate": { "type": "boolean", "default": true }
+      }
+    },
+
+    "detect": {
+      "type": "object",
+      "description": "Signals used to recognise an ALREADY-RUNNING container as this game, so it can be adopted into Floaterr instead of redeployed. Scoring is additive; the strongest single signal is usually the image name.",
+      "additionalProperties": false,
+      "properties": {
+        "imagePatterns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Case-insensitive substrings matched against the container's image reference, e.g. \"palworld\"."
+        },
+        "envKeys": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Environment variable names whose presence suggests this game."
+        },
+        "envMatch": {
+          "type": "object",
+          "description": "Environment variables whose VALUE must match a regex, for images that host several games.",
+          "additionalProperties": { "type": "string" }
+        },
+        "ports": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Container-side ports characteristic of this game."
+        },
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Container mount destinations characteristic of this game, e.g. \"/palworld\"."
+        }
+      }
+    },
+
+    "install": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": { "enum": ["steamcmd", "none"], "default": "steamcmd" },
+        "extraSteps": {
+          "type": "array",
+          "description": "Shell commands run in the game container after install, before first launch (e.g. bootstrapping a mod loader).",
+          "items": { "type": "string" }
+        }
+      }
+    },
+
+    "runtime": {
+      "type": "object",
+      "required": ["kind", "executable"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["linux", "wine"], "description": "Which runtime image to use." },
+        "executable": { "type": "string", "description": "Path to the server binary, relative to data.root." },
+        "workdir": { "type": "string", "description": "cwd for the process, relative to data.root. Defaults to the executable's directory." },
+        "args": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Launch arguments. {{KEY}} is substituted from the resolved settings/env. An argument that resolves to empty is dropped, and so is the flag immediately before it — so an unset SERVER_PASSWORD removes '-password' too. Use {{KEY:fallback}} for a default instead of a drop."
+        },
+        "conditionalArgs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["when", "args"],
+            "properties": {
+              "when": { "type": "string", "description": "Expression like KEY==true, KEY!=, KEY>0" },
+              "args": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "env": { "type": "object", "description": "Fixed environment for the game process (not user-editable)." },
+        "stopSignal": { "enum": ["SIGTERM", "SIGINT", "SIGQUIT"], "default": "SIGTERM", "description": "Some games only flush their world on a specific signal (Valheim: SIGINT)." },
+        "stopGraceSeconds": { "type": "integer", "default": 60 },
+        "processMatch": { "type": "string", "description": "pkill -f pattern, used for pause/resume and shutdown." },
+        "readyLog": { "type": "string", "description": "Regex; a match in the game's stdout marks the server as ready when no control adapter can confirm it." },
+        "winetricks": { "type": "array", "items": { "type": "string" }, "description": "wine runtime only: verbs installed once into the prefix (e.g. vcrun2022)." },
+        "wineArch": { "enum": ["win64", "win32"], "default": "win64" }
+      }
+    },
+
+    "ports": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "container", "proto"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "description": "game | query | rcon | api | ... referenced by control.port" },
+          "container": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "proto": { "enum": ["udp", "tcp"] },
+          "env": { "type": "string", "description": "Environment variable carrying this port into the container." },
+          "public": { "type": "boolean", "default": true, "description": "false = bind to 127.0.0.1 on the host (rcon, admin APIs). Never forward these." },
+          "sameHostPort": { "type": "boolean", "default": false, "description": "true = the game binds whatever host port you chose, so the mapping must be N:N (query ports usually are)." },
+          "label": { "type": "string" }
+        }
+      }
+    },
+
+    "control": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["rest-palworld", "source-rcon", "rcon-ws", "telnet", "a2s", "none"] },
+        "port": { "type": "string", "description": "Name of the entry in ports[] this adapter talks to." },
+        "passwordEnv": { "type": "string", "description": "Env var holding the control password." },
+        "userEnv": { "type": "string" },
+        "capabilities": {
+          "type": "array",
+          "items": { "enum": ["info", "players", "announce", "save", "kick", "ban", "unban", "shutdown", "settings", "command"] },
+          "description": "The deploy pipeline is capability-driven: unsupported steps are skipped with a note instead of failing."
+        },
+        "commands": {
+          "type": "object",
+          "description": "Command templates for rcon/telnet adapters, e.g. { \"announce\": \"broadcast {{message}}\", \"save\": \"saveworld\" }. Placeholders: {{message}} {{id}} {{waitSeconds}}.",
+          "additionalProperties": { "type": "string" }
+        },
+        "playersPattern": {
+          "type": "string",
+          "description": "Regex with named groups (?<name>…) and optionally (?<id>…), applied per line to the output of commands.players. Without it, a console adapter falls back to the Steam query port."
+        }
+      }
+    },
+
+    "configFiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "path", "format"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "path": { "type": "string", "description": "Relative to data.root." },
+          "format": { "enum": ["ue-ini", "ini", "kv", "json", "yaml", "xml"] },
+          "section": { "type": "string", "description": "ini/ue-ini: section header the settings live under." },
+          "key": { "type": "string", "description": "ue-ini: the single key whose value is a (a=1,b=2) tuple, e.g. OptionSettings." },
+          "template": { "type": "string", "description": "Optional seed content used when the file does not exist yet." },
+          "preserveUnknown": { "type": "boolean", "default": true, "description": "Keep keys Floaterr does not manage (hand edits, mod-added keys) instead of rewriting the file from scratch." }
+        }
+      }
+    },
+
+    "settings": {
+      "type": "array",
+      "description": "Typed, grouped, user-editable settings. Rendered as the Settings form and validated on save.",
+      "items": {
+        "type": "object",
+        "required": ["key", "type", "target"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "description": "Environment-variable name; also the {{KEY}} used in args." },
+          "label": { "type": "string" },
+          "help": { "type": "string" },
+          "group": { "type": "string", "default": "General" },
+          "type": { "enum": ["string", "password", "int", "float", "bool", "enum", "text", "port"] },
+          "enum": { "type": "array", "items": { "type": "string" } },
+          "default": {},
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "maxLength": { "type": "integer" },
+          "minLength": { "type": "integer" },
+          "pattern": { "type": "string" },
+          "required": { "type": "boolean", "default": false },
+          "secret": { "type": "boolean", "default": false, "description": "Masked in the UI and redacted from logs/exports." },
+          "advanced": { "type": "boolean", "default": false },
+          "restartRequired": { "type": "boolean", "default": true },
+          "target": {
+            "type": "string",
+            "pattern": "^(env|arg|flag|file:[a-z0-9_-]+)$",
+            "description": "env = plain container env; arg = substituted into runtime.args; flag = appended as a launch flag; file:<id> = written into that config file."
+          },
+          "fileKey": { "type": "string", "description": "Key name inside the config file, when it differs from `key`." },
+          "flagStyle": { "enum": ["+key value", "-key value", "-key=value", "--key value", "--key=value"], "default": "-key value" },
+          "quote": { "type": "boolean", "description": "ue-ini/ini: wrap the value in double quotes." },
+          "portRef": { "type": "string", "description": "Links this setting to a ports[] entry so the compose mapping is rewritten when it changes." }
+        }
+      }
+    },
+
+    "mods": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "platforms": {
+          "type": "array",
+          "items": { "enum": ["workshop", "thunderstore", "nexus", "upload", "oxide"] },
+          "description": "Empty or absent = the Mods tab is hidden for this game."
+        },
+        "workshopAppId": { "type": "integer", "description": "App-id to query for Workshop items; usually the CLIENT app-id." },
+        "installPath": { "type": "string", "description": "Where a downloaded mod's files land, relative to data.root." },
+        "loader": { "type": "string", "description": "Human-readable mod loader requirement, e.g. 'BepInEx', 'Oxide/uMod', 'UE4SS'." },
+        "enableEnv": { "type": "string", "description": "Env var the runtime sets to the comma-separated installed mod ids." },
+        "notes": { "type": "string" }
+      }
+    },
+
+    "data": {
+      "type": "object",
+      "required": ["root"],
+      "additionalProperties": false,
+      "properties": {
+        "root": { "type": "string", "description": "Mount point of the game's persistent volume inside the container." },
+        "saves": { "type": "string", "description": "Save directory relative to root — offered for export/import/migration." },
+        "backupPaths": { "type": "array", "items": { "type": "string" }, "description": "Relative paths included in a backup archive. Defaults to [saves]." },
+        "logs": { "type": "string", "description": "Server log file relative to root, tailed by the agent when present." }
+      }
+    },
+
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ramGb": { "type": "number", "description": "Recommended RAM; shown in the deploy wizard and checked against the host." },
+        "diskGb": { "type": "number" },
+        "cpu": { "type": "number" }
+      }
+    }
+  }
+}

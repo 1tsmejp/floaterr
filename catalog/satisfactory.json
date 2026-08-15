@@ -1,0 +1,47 @@
+{
+  "$schema": "./_schema.json",
+  "id": "satisfactory",
+  "name": "Satisfactory",
+  "icon": "🏭",
+  "blurb": "First-person factory building. Native Linux server, claimed from in-game.",
+  "tags": ["building", "co-op", "automation"],
+  "confidence": "probable",
+  "notes": "Satisfactory servers are configured from inside the game client, not from files: you connect to the address, claim the server and set the admin password there. Floaterr handles deployment, ports, updates and backups; gameplay settings live in the client's Server Manager.",
+  "docs": "https://satisfactory.wiki.gg/wiki/Dedicated_servers",
+
+  "steam": { "serverAppId": 1690800, "clientAppId": 526870, "platform": "linux", "auth": "anonymous" },
+  "detect": {"imagePatterns":["satisfactory"],"ports":[7777,15000,15777]},
+
+
+  "runtime": {
+    "kind": "linux",
+    "executable": "FactoryServer.sh",
+    "args": ["-Port={{GAME_PORT}}", "-ServerQueryPort={{QUERY_PORT}}", "-unattended"],
+    "conditionalArgs": [{ "when": "MAX_PLAYERS>0", "args": ["-maxplayers={{MAX_PLAYERS}}"] }],
+    "stopSignal": "SIGINT",
+    "stopGraceSeconds": 90,
+    "processMatch": "FactoryServer",
+    "readyLog": "Server is ready|Add Server API listener"
+  },
+
+  "ports": [
+    { "name": "game", "container": 7777, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 7777, "proto": "tcp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "HTTPS API / query" }
+  ],
+
+  "control": { "type": "none", "capabilities": [] },
+
+  "settings": [
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 7777, "portRef": "game", "target": "arg" },
+    { "key": "QUERY_PORT", "label": "API port", "group": "Network", "type": "port", "default": 7777, "portRef": "query", "target": "arg" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 4, "min": 1, "max": 32, "target": "arg" },
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "STEAM_BRANCH", "label": "Branch", "group": "Operations", "type": "enum", "enum": ["public", "experimental"], "default": "public", "help": "Must match the branch your players run.", "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": { "platforms": ["upload"], "installPath": "FactoryGame/Mods", "loader": "Satisfactory Mod Loader (SML)", "notes": "SML mods must match on server and every client." },
+  "data": { "root": "/gamedata", "saves": ".config/Epic/FactoryGame/Saved/SaveGames", "backupPaths": [".config/Epic/FactoryGame/Saved"] },
+  "resources": { "ramGb": 12, "diskGb": 15, "cpu": 4 }
+}

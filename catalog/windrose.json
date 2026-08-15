@@ -1,0 +1,47 @@
+{
+  "$schema": "./_schema.json",
+  "id": "windrose",
+  "name": "Windrose",
+  "icon": "🧭",
+  "blurb": "Awaiting confirmation — set the Steam app-id in the deploy wizard to enable.",
+  "tags": ["survival", "co-op"],
+  "confidence": "unverified",
+  "notes": "PLACEHOLDER DEFINITION. I could not confirm Windrose's dedicated-server Steam app-id, executable path or ports, and guessing them would produce a server that fails in a confusing way rather than an obvious one. Everything else about this def is a working template: fill in steam.serverAppId, runtime.kind, runtime.executable and the ports, run `npm run verify-catalog`, and it becomes a first-class entry. The deploy wizard will also let you supply the app-id at deploy time without editing this file.",
+  "docs": "https://store.steampowered.com/",
+
+  "steam": { "serverAppId": null, "clientAppId": null, "platform": "windows", "auth": "anonymous" },
+  "detect": {"imagePatterns":["windrose"]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "executable": "WindroseServer.exe",
+    "args": ["-batchmode", "-nographics", "-port", "{{GAME_PORT}}"],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 60,
+    "processMatch": "WindroseServer",
+    "winetricks": ["vcrun2022"]
+  },
+
+  "ports": [
+    { "name": "game", "container": 27015, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 27016, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" }
+  ],
+
+  "control": { "type": "a2s", "port": "query", "capabilities": ["info", "players"] },
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr Windrose", "maxLength": 60, "required": true, "target": "env" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "env" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 8, "min": 1, "max": 64, "target": "env" },
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 27015, "portRef": "game", "target": "arg" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 27016, "portRef": "query", "target": "env" },
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": { "platforms": ["upload"] },
+  "data": { "root": "/gamedata", "saves": "save", "backupPaths": ["save"] },
+  "resources": { "ramGb": 4, "diskGb": 10, "cpu": 2 }
+}

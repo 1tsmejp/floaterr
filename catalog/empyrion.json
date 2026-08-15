@@ -1,0 +1,84 @@
+{
+  "$schema": "./_schema.json",
+  "id": "empyrion",
+  "name": "Empyrion — Galactic Survival",
+  "icon": "🚀",
+  "blurb": "Space survival sandbox. Windows-only server, run under Wine, driven over telnet.",
+  "tags": ["survival", "space", "sandbox", "building"],
+  "confidence": "unverified",
+  "notes": "Eleon ship a Windows-only dedicated server, so this runs under Wine. Confirm the launcher path against your installed files before trusting the def — Empyrion has moved its dedicated entry point between releases. Configuration is a single heavily-commented dedicated.yaml; Floaterr edits it line-by-line so those comments survive.",
+  "docs": "https://empyrion.fandom.com/wiki/Dedicated_Server_Setup",
+
+  "steam": { "serverAppId": 530870, "clientAppId": 383120, "platform": "windows", "auth": "anonymous" },
+  "detect": {"imagePatterns":["empyrion"],"ports":[30000,30004]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "executable": "DedicatedServer/EmpyrionDedicated.exe",
+    "args": ["-batchmode", "-nographics", "-dedicated", "/gamedata/dedicated.yaml", "-logFile", "/gamedata/Logs/dedicated.log"],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 90,
+    "processMatch": "EmpyrionDedicated",
+    "winetricks": ["vcrun2022"],
+    "readyLog": "Server started|Dedicated server startup complete"
+  },
+
+  "ports": [
+    { "name": "game", "container": 30000, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 30001, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query (game + 1)" },
+    { "name": "steam", "container": 30002, "proto": "udp", "env": "STEAM_PORT", "public": true, "sameHostPort": true, "label": "Steam port (game + 2)" },
+    { "name": "rcon", "container": 30004, "proto": "tcp", "env": "TELNET_PORT", "public": false, "sameHostPort": true, "label": "Telnet console (never forward)" }
+  ],
+
+  "control": {
+    "type": "telnet",
+    "port": "rcon",
+    "passwordEnv": "TELNET_PASSWORD",
+    "capabilities": ["players", "announce", "save", "shutdown", "command"],
+    "commands": {
+      "announce": "say '{{message}}'",
+      "save": "saveandexit 0",
+      "players": "plys",
+      "shutdown": "saveandexit {{waitSeconds}}"
+    },
+    "playersPattern": "^\\s*\\d+\\s+(?<id>\\d+)\\s+(?<name>\\S+)"
+  },
+
+  "configFiles": [
+    { "id": "main", "path": "dedicated.yaml", "format": "yaml", "template": "ServerConfig:\n  Srv_Port: 30000\n  Srv_Name: Floaterr Empyrion\n  Srv_Password: \n  Srv_MaxPlayers: 8\n  Srv_Public: true\n  Tel_Enabled: true\n  Tel_Port: 30004\n  SaveDirectory: /gamedata/Saves\nGameConfig:\n  GameName: DediGame\n  Mode: Survival\n  Seed: 1234567\n" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr Empyrion", "maxLength": 60, "required": true, "target": "file:main", "fileKey": "Srv_Name" },
+    { "key": "SERVER_DESCRIPTION", "label": "Description", "group": "General", "type": "text", "default": "", "target": "file:main", "fileKey": "Srv_Description" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:main", "fileKey": "Srv_Password" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 8, "min": 1, "max": 64, "target": "file:main", "fileKey": "Srv_MaxPlayers" },
+    { "key": "SERVER_PUBLIC", "label": "List publicly", "group": "General", "type": "bool", "default": true, "target": "file:main", "fileKey": "Srv_Public" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 30000, "portRef": "game", "help": "Empyrion also uses the next four ports up.", "target": "file:main", "fileKey": "Srv_Port" },
+    { "key": "TELNET_ENABLED", "label": "Enable telnet console", "group": "Network", "type": "bool", "default": true, "help": "Required for announcements and clean saves.", "target": "file:main", "fileKey": "Tel_Enabled" },
+    { "key": "TELNET_PORT", "label": "Telnet port", "group": "Network", "type": "port", "default": 30004, "portRef": "rcon", "advanced": true, "target": "file:main", "fileKey": "Tel_Port" },
+    { "key": "TELNET_PASSWORD", "label": "Telnet password", "group": "Network", "type": "password", "default": "", "required": true, "target": "file:main", "fileKey": "Tel_Pwd" },
+
+    { "key": "GAME_NAME", "label": "Save/game name", "group": "World", "type": "string", "default": "DediGame", "pattern": "^[A-Za-z0-9_-]{1,32}$", "help": "Changing this starts a NEW universe.", "target": "file:main", "fileKey": "GameName" },
+    { "key": "GAME_MODE", "label": "Mode", "group": "World", "type": "enum", "enum": ["Survival", "Creative"], "default": "Survival", "target": "file:main", "fileKey": "Mode" },
+    { "key": "WORLD_SEED", "label": "Seed", "group": "World", "type": "int", "default": 1234567, "min": 0, "max": 2147483647, "target": "file:main", "fileKey": "Seed" },
+    { "key": "CUSTOM_SCENARIO", "label": "Scenario", "group": "World", "type": "string", "default": "", "help": "Name of a folder under Content/Scenarios. Leave blank for the default scenario.", "target": "file:main", "fileKey": "CustomScenario" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["workshop", "upload"],
+    "workshopAppId": 383120,
+    "installPath": "Content/Mods",
+    "loader": "Empyrion Mod API / scenarios",
+    "notes": "Most Empyrion Workshop content is scenarios and blueprints rather than code mods; scenarios go under Content/Scenarios and are selected with the Scenario setting."
+  },
+
+  "data": { "root": "/gamedata", "saves": "Saves", "backupPaths": ["Saves", "dedicated.yaml"], "logs": "Logs/dedicated.log" },
+  "resources": { "ramGb": 8, "diskGb": 15, "cpu": 4 }
+}

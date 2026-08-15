@@ -1,0 +1,60 @@
+{
+  "$schema": "./_schema.json",
+  "id": "soulmask",
+  "name": "Soulmask",
+  "icon": "🎭",
+  "blurb": "Tribal survival with NPC recruitment. Windows server build under Wine.",
+  "tags": ["survival", "pvp", "building"],
+  "confidence": "unverified",
+  "notes": "App 3017310 is confirmed by Steam as \"Soulmask Dedicated Server For Windows\", so this def runs it under Wine. Soulmask also publishes a separate Linux server app — if you find its id, switch steam.serverAppId, steam.platform to linux, runtime.kind to linux and the executable to WSServer.sh. Confirm the .exe name against your install before trusting this entry.",
+  "docs": "https://store.steampowered.com/app/2646460/Soulmask/",
+
+  "steam": { "serverAppId": 3017310, "clientAppId": 2646460, "platform": "windows", "auth": "anonymous" },
+  "detect": {"imagePatterns":["soulmask"],"ports":[8777,27015]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "winetricks": ["vcrun2022"],
+    "executable": "WSServer.exe",
+    "args": [
+      "-server", "-log", "-SteamServerName={{SERVER_NAME}}", "-MaxPlayers={{MAX_PLAYERS}}",
+      "-PSW={{SERVER_PASSWORD}}", "-adminpsw={{ADMIN_PASSWORD}}",
+      "-Port={{GAME_PORT}}", "-QueryPort={{QUERY_PORT}}", "-EchoPort={{ECHO_PORT}}",
+      "-forcepassthrough", "-backup={{BACKUP_INTERVAL_SECONDS}}", "-saving={{SAVE_INTERVAL_SECONDS}}"
+    ],
+    "conditionalArgs": [{ "when": "PVP==true", "args": ["-pvp"] }],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 90,
+    "processMatch": "WSServer.exe",
+    "readyLog": "Server started|Full Startup"
+  },
+
+  "ports": [
+    { "name": "game", "container": 8777, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 27015, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "echo", "container": 18888, "proto": "tcp", "env": "ECHO_PORT", "public": false, "sameHostPort": true, "label": "Echo/admin (never forward)" }
+  ],
+
+  "control": { "type": "a2s", "port": "query", "capabilities": ["info", "players"] },
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr Soulmask", "maxLength": 60, "required": true, "target": "arg" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "arg" },
+    { "key": "ADMIN_PASSWORD", "label": "Admin password", "group": "General", "type": "password", "default": "", "required": true, "target": "arg" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 20, "min": 1, "max": 100, "target": "arg" },
+    { "key": "PVP", "label": "PvP", "group": "Gameplay", "type": "bool", "default": false, "target": "arg" },
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 8777, "portRef": "game", "target": "arg" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 27015, "portRef": "query", "target": "arg" },
+    { "key": "ECHO_PORT", "label": "Echo port", "group": "Network", "type": "port", "default": 18888, "portRef": "echo", "advanced": true, "target": "arg" },
+    { "key": "SAVE_INTERVAL_SECONDS", "label": "Save interval (s)", "group": "World", "type": "int", "default": 600, "min": 60, "max": 3600, "target": "arg" },
+    { "key": "BACKUP_INTERVAL_SECONDS", "label": "In-game backup interval (s)", "group": "World", "type": "int", "default": 1800, "min": 300, "max": 86400, "target": "arg" },
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": { "platforms": [], "notes": "No official server-side mod system." },
+  "data": { "root": "/gamedata", "saves": "Saved", "backupPaths": ["Saved"] },
+  "resources": { "ramGb": 12, "diskGb": 20, "cpu": 4 }
+}

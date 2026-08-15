@@ -1,0 +1,114 @@
+{
+  "$schema": "./_schema.json",
+  "id": "ark-se",
+  "name": "ARK: Survival Evolved",
+  "icon": "🦖",
+  "blurb": "Dinosaur survival. Native Linux server with Valve RCON and Workshop mods.",
+  "tags": ["survival", "pvp", "dinosaurs"],
+  "confidence": "probable",
+  "notes": "ARK reserves the game port AND the next port up (7777/7778) — leave a gap when running several. Workshop mods are downloaded by the server itself via the ActiveMods list; every client must own the same mods.",
+  "docs": "https://ark.wiki.gg/wiki/Dedicated_server_setup",
+
+  "steam": { "serverAppId": 376030, "clientAppId": 346110, "platform": "linux", "auth": "anonymous" },
+  "detect": {"imagePatterns":["ark"],"envMatch":{"GAME":"^(ark|ark-se)$"},"envKeys":["SESSION_NAME","SERVERMAP"],"ports":[7777,27015,27020]},
+
+
+  "runtime": {
+    "kind": "linux",
+    "executable": "ShooterGame/Binaries/Linux/ShooterGameServer",
+    "args": [
+      "{{MAP}}?listen?SessionName={{SERVER_NAME}}?ServerAdminPassword={{ADMIN_PASSWORD}}?Port={{GAME_PORT}}?QueryPort={{QUERY_PORT}}?RCONEnabled=True?RCONPort={{RCON_PORT}}?MaxPlayers={{MAX_PLAYERS}}",
+      "-server", "-log", "-NoBattlEye"
+    ],
+    "conditionalArgs": [
+      { "when": "MODS!=", "args": ["-automanagedmods"] },
+      { "when": "CROSSPLAY==true", "args": ["-crossplay"] }
+    ],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 120,
+    "processMatch": "ShooterGameServer",
+    "readyLog": "Full Startup:|Setting breakpad minidump"
+  },
+
+  "ports": [
+    { "name": "game", "container": 7777, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "raw", "container": 7778, "proto": "udp", "env": "RAW_PORT", "public": true, "sameHostPort": true, "label": "Raw socket (game port + 1)" },
+    { "name": "query", "container": 27015, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "rcon", "container": 27020, "proto": "tcp", "env": "RCON_PORT", "public": false, "sameHostPort": true, "label": "RCON (never forward)" }
+  ],
+
+  "control": {
+    "type": "source-rcon",
+    "port": "rcon",
+    "passwordEnv": "ADMIN_PASSWORD",
+    "capabilities": ["info", "players", "announce", "save", "kick", "ban", "unban", "shutdown", "command"],
+    "commands": {
+      "announce": "ServerChat {{message}}",
+      "save": "SaveWorld",
+      "players": "ListPlayers",
+      "kick": "KickPlayer {{id}}",
+      "ban": "BanPlayer {{id}}",
+      "unban": "UnbanPlayer {{id}}",
+      "shutdown": "DoExit"
+    },
+    "playersPattern": "^\\s*\\d+\\.\\s*(?<name>.+?),\\s*(?<id>\\d+)\\s*$"
+  },
+
+  "configFiles": [
+    { "id": "gus", "path": "ShooterGame/Saved/Config/LinuxServer/GameUserSettings.ini", "format": "ini", "section": "ServerSettings", "template": "[ServerSettings]\n" },
+    { "id": "game", "path": "ShooterGame/Saved/Config/LinuxServer/Game.ini", "format": "ini", "section": "/script/shootergame.shootergamemode", "template": "[/script/shootergame.shootergamemode]\n" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr ARK", "maxLength": 60, "required": true, "target": "arg" },
+    { "key": "MAP", "label": "Map", "group": "General", "type": "enum", "enum": ["TheIsland", "TheCenter", "ScorchedEarth_P", "Ragnarok", "Aberration_P", "Extinction", "Valguero_P", "Genesis", "CrystalIsles", "Gen2", "LostIsland", "Fjordur"], "default": "TheIsland", "target": "arg" },
+    { "key": "ADMIN_PASSWORD", "label": "Admin password", "group": "General", "type": "password", "default": "", "required": true, "help": "Doubles as the RCON password Floaterr uses.", "target": "arg" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:gus", "fileKey": "ServerPassword" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 70, "min": 1, "max": 255, "target": "arg" },
+    { "key": "MESSAGE_OF_THE_DAY", "label": "Message of the day", "group": "General", "type": "text", "default": "", "target": "file:gus", "fileKey": "Message" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 7777, "portRef": "game", "help": "The next port up is reserved too.", "target": "arg" },
+    { "key": "RAW_PORT", "label": "Raw socket port", "group": "Network", "type": "port", "default": 7778, "portRef": "raw", "advanced": true, "target": "env" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 27015, "portRef": "query", "target": "arg" },
+    { "key": "RCON_PORT", "label": "RCON port", "group": "Network", "type": "port", "default": 27020, "portRef": "rcon", "advanced": true, "target": "arg" },
+    { "key": "CROSSPLAY", "label": "Epic crossplay", "group": "Network", "type": "bool", "default": false, "target": "arg" },
+
+    { "key": "XP_MULTIPLIER", "label": "XP multiplier", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 100, "target": "file:gus", "fileKey": "XPMultiplier" },
+    { "key": "TAMING_SPEED_MULTIPLIER", "label": "Taming speed", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 100, "target": "file:gus", "fileKey": "TamingSpeedMultiplier" },
+    { "key": "HARVEST_AMOUNT_MULTIPLIER", "label": "Harvest amount", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 100, "target": "file:gus", "fileKey": "HarvestAmountMultiplier" },
+    { "key": "DINO_COUNT_MULTIPLIER", "label": "Wild dino count", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:gus", "fileKey": "DinoCountMultiplier" },
+    { "key": "DAY_CYCLE_SPEED_SCALE", "label": "Day cycle speed", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:gus", "fileKey": "DayCycleSpeedScale" },
+    { "key": "MATING_INTERVAL_MULTIPLIER", "label": "Mating interval", "group": "Rates", "type": "float", "default": 1.0, "min": 0.01, "max": 10, "advanced": true, "target": "file:game", "fileKey": "MatingIntervalMultiplier" },
+    { "key": "EGG_HATCH_SPEED_MULTIPLIER", "label": "Egg hatch speed", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 100, "advanced": true, "target": "file:game", "fileKey": "EggHatchSpeedMultiplier" },
+    { "key": "BABY_MATURE_SPEED_MULTIPLIER", "label": "Baby mature speed", "group": "Rates", "type": "float", "default": 1.0, "min": 0.1, "max": 100, "advanced": true, "target": "file:game", "fileKey": "BabyMatureSpeedMultiplier" },
+
+    { "key": "SERVER_PVE", "label": "PvE mode", "group": "Gameplay", "type": "bool", "default": false, "target": "file:gus", "fileKey": "serverPVE" },
+    { "key": "ALLOW_THIRD_PERSON", "label": "Third person view", "group": "Gameplay", "type": "bool", "default": true, "target": "file:gus", "fileKey": "AllowThirdPersonPlayer" },
+    { "key": "SHOW_MAP_PLAYER_LOCATION", "label": "Show player location on map", "group": "Gameplay", "type": "bool", "default": true, "target": "file:gus", "fileKey": "ShowMapPlayerLocation" },
+    { "key": "STRUCTURE_DECAY", "label": "Structure decay (PvE)", "group": "Gameplay", "type": "bool", "default": false, "target": "file:gus", "fileKey": "DisableStructureDecayPVE", "advanced": true },
+    { "key": "AUTO_SAVE_PERIOD_MINUTES", "label": "Autosave interval (min)", "group": "Gameplay", "type": "float", "default": 15.0, "min": 1, "max": 120, "target": "file:gus", "fileKey": "AutoSavePeriodMinutes" },
+
+    { "key": "MODS", "label": "Workshop mod IDs", "group": "Mods", "type": "string", "default": "", "help": "Comma-separated Workshop IDs, load order left to right. Floaterr keeps this in step with the Mods tab.", "target": "file:gus", "fileKey": "ActiveMods" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "AUTO_UPDATE_ENABLED", "label": "Auto-update", "group": "Operations", "type": "bool", "default": false, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["workshop", "upload"],
+    "workshopAppId": 346110,
+    "installPath": "ShooterGame/Content/Mods",
+    "loader": "built-in (ActiveMods)",
+    "enableEnv": "MODS"
+  },
+
+  "data": {
+    "root": "/gamedata",
+    "saves": "ShooterGame/Saved/SavedArks",
+    "backupPaths": ["ShooterGame/Saved/SavedArks", "ShooterGame/Saved/Config"],
+    "logs": "ShooterGame/Saved/Logs/ShooterGame.log"
+  },
+  "resources": { "ramGb": 16, "diskGb": 30, "cpu": 4 }
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "./_schema.json",
+  "id": "conan-exiles",
+  "name": "Conan Exiles",
+  "icon": "⚔️",
+  "blurb": "Barbaric survival sandbox. Windows-only server build, run under Wine.",
+  "tags": ["survival", "pvp", "building"],
+  "confidence": "probable",
+  "notes": "Funcom ship a Windows-only dedicated server; this runs under Wine. Conan is unusually RAM-hungry on boot (the DB load spikes) — give it headroom or the first launch is killed by the OOM reaper.",
+  "docs": "https://conanexiles.fandom.com/wiki/Private_Server_Setup",
+
+  "steam": { "serverAppId": 443030, "clientAppId": 440900, "platform": "windows", "auth": "anonymous" },
+  "detect": {"imagePatterns":["conan"],"ports":[7777,27015,25575]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "executable": "ConanSandbox/Binaries/Win64/ConanSandboxServer-Win64-Shipping.exe",
+    "args": ["-server", "-log", "-nosteamclient", "-Port={{GAME_PORT}}", "-QueryPort={{QUERY_PORT}}", "-MULTIHOME=0.0.0.0"],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 120,
+    "processMatch": "ConanSandboxServer",
+    "winetricks": ["vcrun2022"],
+    "readyLog": "Server is ready|Game Engine Initialized"
+  },
+
+  "ports": [
+    { "name": "game", "container": 7777, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 27015, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "rcon", "container": 25575, "proto": "tcp", "env": "RCON_PORT", "public": false, "sameHostPort": true, "label": "RCON (never forward)" }
+  ],
+
+  "control": {
+    "type": "source-rcon",
+    "port": "rcon",
+    "passwordEnv": "RCON_PASSWORD",
+    "capabilities": ["info", "players", "announce", "save", "kick", "ban", "command"],
+    "commands": {
+      "announce": "broadcast {{message}}",
+      "save": "SaveDatabase",
+      "players": "listplayers",
+      "kick": "kick {{id}}",
+      "ban": "banplayer {{id}}"
+    },
+    "playersPattern": "^\\s*(?<id>\\d+)\\s*\\|\\s*(?<name>[^|]+)\\|"
+  },
+
+  "configFiles": [
+    { "id": "engine", "path": "ConanSandbox/Saved/Config/WindowsServer/Engine.ini", "format": "ini", "section": "OnlineSubsystem", "template": "[OnlineSubsystem]\n" },
+    { "id": "game", "path": "ConanSandbox/Saved/Config/WindowsServer/ServerSettings.ini", "format": "ini", "section": "ServerSettings", "template": "[ServerSettings]\n" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr Conan", "maxLength": 60, "required": true, "target": "file:engine", "fileKey": "ServerName" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:engine", "fileKey": "ServerPassword" },
+    { "key": "ADMIN_PASSWORD", "label": "Admin password", "group": "General", "type": "password", "default": "", "required": true, "target": "file:game", "fileKey": "AdminPassword" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 40, "min": 1, "max": 70, "target": "file:engine", "fileKey": "MaxPlayers" },
+    { "key": "SERVER_REGION", "label": "Region", "group": "General", "type": "enum", "enum": ["0", "1", "2", "3"], "default": "1", "help": "0 EU, 1 NA, 2 Asia, 3 Oceania.", "target": "file:game", "fileKey": "serverRegion" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 7777, "portRef": "game", "target": "arg" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 27015, "portRef": "query", "target": "arg" },
+    { "key": "RCON_ENABLED", "label": "Enable RCON", "group": "Network", "type": "bool", "default": true, "target": "file:game", "fileKey": "RconEnabled" },
+    { "key": "RCON_PORT", "label": "RCON port", "group": "Network", "type": "port", "default": 25575, "portRef": "rcon", "advanced": true, "target": "file:game", "fileKey": "RconPort" },
+    { "key": "RCON_PASSWORD", "label": "RCON password", "group": "Network", "type": "password", "default": "", "required": true, "target": "file:game", "fileKey": "RconPassword" },
+
+    { "key": "PVP_ENABLED", "label": "PvP enabled", "group": "Gameplay", "type": "bool", "default": false, "target": "file:game", "fileKey": "PVPEnabled" },
+    { "key": "HARVEST_AMOUNT_MULTIPLIER", "label": "Harvest multiplier", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:game", "fileKey": "HarvestAmountMultiplier" },
+    { "key": "PLAYER_XP_RATE_MULTIPLIER", "label": "XP multiplier", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:game", "fileKey": "PlayerXPRateMultiplier" },
+    { "key": "ITEM_SPOIL_RATE_SCALE", "label": "Spoil rate", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0, "max": 10, "target": "file:game", "fileKey": "ItemSpoilRateScale" },
+    { "key": "DAY_CYCLE_SPEED_SCALE", "label": "Day cycle speed", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:game", "fileKey": "DayCycleSpeedScale" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["workshop", "upload"],
+    "workshopAppId": 440900,
+    "installPath": "ConanSandbox/Mods",
+    "loader": "built-in (modlist.txt)",
+    "notes": "Mod load order lives in ConanSandbox/Mods/modlist.txt; every client needs the same mods in the same order."
+  },
+
+  "data": { "root": "/gamedata", "saves": "ConanSandbox/Saved", "backupPaths": ["ConanSandbox/Saved"] },
+  "resources": { "ramGb": 16, "diskGb": 40, "cpu": 4 }
+}

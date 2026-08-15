@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Floaterr</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛟</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <button class="brand" data-nav="servers">
+    <span class="logo">🛟</span><span class="brandname">Floaterr</span>
+  </button>
+  <nav class="tabs">
+    <button data-nav="servers" class="active">Servers</button>
+    <button data-nav="library">Library</button>
+    <button data-nav="steam">Steam</button>
+  </nav>
+  <div class="hostbadge" id="hostbadge"></div>
+</header>
+
+<main id="view"></main>
+
+<div id="toasts" class="toasts"></div>
+
+<dialog id="modal">
+  <form method="dialog" class="modalbody" id="modalbody"></form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

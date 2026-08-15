@@ -1,0 +1,63 @@
+{
+  "$schema": "./_schema.json",
+  "id": "sons-of-the-forest",
+  "name": "Sons of the Forest",
+  "icon": "🪚",
+  "blurb": "Sequel to The Forest. Windows-only server build, run under Wine.",
+  "tags": ["survival", "co-op", "horror"],
+  "confidence": "probable",
+  "notes": "Windows-only dedicated server, run under Wine. Configuration is a JSON file the server rewrites on shutdown, so Floaterr merges rather than overwrites. The blob-sync port (9700/tcp) must be reachable or clients hang on 'downloading world'.",
+  "docs": "https://sonsoftheforest.wiki.gg/wiki/Dedicated_Server",
+
+  "steam": { "serverAppId": 2465200, "clientAppId": 1326470, "platform": "windows", "auth": "anonymous" },
+  "detect": {"imagePatterns":["sonsoftheforest","sons-of-the-forest","sotf"],"ports":[8766,9700]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "executable": "SonsOfTheForestDS.exe",
+    "args": ["-batchmode", "-nographics", "-userdatapath", "/gamedata/userdata"],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 90,
+    "processMatch": "SonsOfTheForestDS.exe",
+    "winetricks": ["vcrun2022"],
+    "readyLog": "Server started|Dedicated server initialized"
+  },
+
+  "ports": [
+    { "name": "game", "container": 8766, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 27016, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "blob", "container": 9700, "proto": "tcp", "env": "BLOB_PORT", "public": true, "sameHostPort": true, "label": "World blob sync" }
+  ],
+
+  "control": { "type": "a2s", "port": "query", "capabilities": ["info", "players"] },
+
+  "configFiles": [
+    { "id": "main", "path": "userdata/dedicatedserver.cfg", "format": "json", "template": "{}\n" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr SotF", "maxLength": 60, "required": true, "target": "file:main", "fileKey": "ServerName" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:main", "fileKey": "ServerPassword" },
+    { "key": "ADMIN_PASSWORD", "label": "Admin password", "group": "General", "type": "password", "default": "", "target": "file:main", "fileKey": "ServerPasswordAdmin" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 8, "min": 1, "max": 8, "target": "file:main", "fileKey": "ServerPlayers" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 8766, "portRef": "game", "target": "file:main", "fileKey": "GamePort" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 27016, "portRef": "query", "target": "file:main", "fileKey": "QueryPort" },
+    { "key": "BLOB_PORT", "label": "Blob sync port", "group": "Network", "type": "port", "default": 9700, "portRef": "blob", "target": "file:main", "fileKey": "BlobSyncPort" },
+
+    { "key": "GAME_MODE", "label": "Game mode", "group": "Gameplay", "type": "enum", "enum": ["Normal", "Hard", "HardSurvival", "Peaceful", "Creative", "Custom"], "default": "Normal", "target": "file:main", "fileKey": "GameMode" },
+    { "key": "SAVE_SLOT", "label": "Save slot", "group": "Gameplay", "type": "int", "default": 1, "min": 1, "max": 5, "target": "file:main", "fileKey": "SaveSlot" },
+    { "key": "SAVE_MODE", "label": "Save mode", "group": "Gameplay", "type": "enum", "enum": ["New", "Continue"], "default": "Continue", "help": "New wipes the slot on boot.", "target": "file:main", "fileKey": "SaveMode" },
+    { "key": "SKIP_NETWORK_ACCESSIBILITY_TEST", "label": "Skip reachability test", "group": "Gameplay", "type": "bool", "default": false, "advanced": true, "target": "file:main", "fileKey": "SkipNetworkAccessibilityTest" },
+    { "key": "LAN_ONLY", "label": "LAN only", "group": "Gameplay", "type": "bool", "default": false, "target": "file:main", "fileKey": "LanOnly" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": { "platforms": [], "notes": "No official server-side mod support." },
+  "data": { "root": "/gamedata", "saves": "userdata", "backupPaths": ["userdata"] },
+  "resources": { "ramGb": 6, "diskGb": 15, "cpu": 4 }
+}

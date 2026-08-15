@@ -1,0 +1,53 @@
+{
+  "$schema": "./_schema.json",
+  "id": "enshrouded",
+  "name": "Enshrouded",
+  "icon": "🌫️",
+  "blurb": "Voxel survival RPG. Windows-only server build, run under Wine.",
+  "tags": ["survival", "co-op", "rpg", "building"],
+  "confidence": "probable",
+  "notes": "Windows-only dedicated server run under Wine. Config is enshrouded_server.json, which the server rewrites on shutdown — Floaterr merges into it rather than replacing it.",
+  "docs": "https://enshrouded.zendesk.com/hc/en-us/articles/16256612321053",
+
+  "steam": { "serverAppId": 2278520, "clientAppId": 1203620, "platform": "windows", "auth": "anonymous" },
+  "detect": {"imagePatterns":["enshrouded"],"ports":[15636,15637]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "executable": "enshrouded_server.exe",
+    "args": [],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 60,
+    "processMatch": "enshrouded_server.exe",
+    "winetricks": ["vcrun2022"],
+    "readyLog": "Server is ready|HostOnline"
+  },
+
+  "ports": [
+    { "name": "game", "container": 15637, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "query", "container": 15636, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" }
+  ],
+
+  "control": { "type": "a2s", "port": "query", "capabilities": ["info", "players"] },
+
+  "configFiles": [
+    { "id": "main", "path": "enshrouded_server.json", "format": "json", "template": "{\n  \"saveDirectory\": \"./savegame\",\n  \"logDirectory\": \"./logs\"\n}\n" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr Enshrouded", "maxLength": 60, "required": true, "target": "file:main", "fileKey": "name" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:main", "fileKey": "password" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 16, "min": 1, "max": 16, "target": "file:main", "fileKey": "slotCount" },
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 15637, "portRef": "game", "target": "file:main", "fileKey": "gamePort" },
+    { "key": "QUERY_PORT", "label": "Query port", "group": "Network", "type": "port", "default": 15636, "portRef": "query", "target": "file:main", "fileKey": "queryPort" },
+    { "key": "GAME_SETTINGS_PRESET", "label": "Difficulty preset", "group": "Gameplay", "type": "enum", "enum": ["Default", "Relaxed", "Hard", "Survival", "Custom"], "default": "Default", "target": "file:main", "fileKey": "gameSettingsPreset" },
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": { "platforms": [], "notes": "No official server-side mod support yet." },
+  "data": { "root": "/gamedata", "saves": "savegame", "backupPaths": ["savegame", "enshrouded_server.json"], "logs": "logs" },
+  "resources": { "ramGb": 16, "diskGb": 10, "cpu": 6 }
+}

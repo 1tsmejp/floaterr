@@ -1,0 +1,92 @@
+{
+  "$schema": "./_schema.json",
+  "id": "7-days-to-die",
+  "name": "7 Days to Die",
+  "icon": "🧟",
+  "blurb": "Zombie survival crafting. Native Linux server, XML config, telnet console.",
+  "tags": ["survival", "zombies", "co-op", "building"],
+  "confidence": "probable",
+  "notes": "Configuration is serverconfig.xml (attribute style); Floaterr rewrites only the properties it manages. The telnet console is how announcements and clean saves happen — leave it enabled and bound to localhost.",
+  "docs": "https://7daystodie.fandom.com/wiki/Server",
+
+  "steam": { "serverAppId": 294420, "clientAppId": 251570, "platform": "linux", "auth": "anonymous" },
+  "detect": {"imagePatterns":["7dtd","7daystodie","sdtd"],"ports":[26900,8081]},
+
+
+  "runtime": {
+    "kind": "linux",
+    "executable": "7DaysToDieServer.x86_64",
+    "args": ["-quit", "-batchmode", "-nographics", "-dedicated", "-configfile=/gamedata/serverconfig.xml", "-logfile", "/gamedata/logs/server.log"],
+    "env": { "LD_LIBRARY_PATH": "/gamedata:/gamedata/7DaysToDieServer_Data/Plugins/x86_64" },
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 120,
+    "processMatch": "7DaysToDieServer",
+    "readyLog": "StartGame done|GameServer started"
+  },
+
+  "ports": [
+    { "name": "game", "container": 26900, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" },
+    { "name": "game2", "container": 26901, "proto": "udp", "env": "GAME_PORT2", "public": true, "sameHostPort": true, "label": "Game (+1)" },
+    { "name": "game3", "container": 26902, "proto": "udp", "env": "GAME_PORT3", "public": true, "sameHostPort": true, "label": "Game (+2)" },
+    { "name": "query", "container": 26900, "proto": "tcp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Server browser" },
+    { "name": "rcon", "container": 8081, "proto": "tcp", "env": "TELNET_PORT", "public": false, "sameHostPort": true, "label": "Telnet console (never forward)" }
+  ],
+
+  "control": {
+    "type": "telnet",
+    "port": "rcon",
+    "passwordEnv": "TELNET_PASSWORD",
+    "capabilities": ["players", "announce", "save", "kick", "ban", "shutdown", "command"],
+    "commands": {
+      "announce": "say \"{{message}}\"",
+      "save": "saveworld",
+      "players": "listplayers",
+      "kick": "kick {{id}} \"{{message}}\"",
+      "ban": "ban add {{id}} 1 year \"{{message}}\"",
+      "shutdown": "shutdown"
+    },
+    "playersPattern": "id=(?<id>\\d+),\\s*(?<name>[^,]+),"
+  },
+
+  "configFiles": [
+    { "id": "main", "path": "serverconfig.xml", "format": "xml", "template": "<?xml version=\"1.0\"?>\n<ServerSettings>\n</ServerSettings>\n" }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr 7DTD", "maxLength": 60, "required": true, "target": "file:main", "fileKey": "ServerName" },
+    { "key": "SERVER_DESCRIPTION", "label": "Description", "group": "General", "type": "text", "default": "", "target": "file:main", "fileKey": "ServerDescription" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "target": "file:main", "fileKey": "ServerPassword" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 8, "min": 1, "max": 64, "target": "file:main", "fileKey": "ServerMaxPlayerCount" },
+    { "key": "SERVER_VISIBILITY", "label": "Visibility", "group": "General", "type": "enum", "enum": ["0", "1", "2"], "default": "2", "help": "0 = not listed, 1 = friends only, 2 = public.", "target": "file:main", "fileKey": "ServerVisibility" },
+
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 26900, "portRef": "game", "help": "The next two ports up are used as well.", "target": "file:main", "fileKey": "ServerPort" },
+    { "key": "TELNET_ENABLED", "label": "Enable telnet", "group": "Network", "type": "bool", "default": true, "help": "Required for announcements and clean saves.", "target": "file:main", "fileKey": "TelnetEnabled" },
+    { "key": "TELNET_PORT", "label": "Telnet port", "group": "Network", "type": "port", "default": 8081, "portRef": "rcon", "advanced": true, "target": "file:main", "fileKey": "TelnetPort" },
+    { "key": "TELNET_PASSWORD", "label": "Telnet password", "group": "Network", "type": "password", "default": "", "required": true, "target": "file:main", "fileKey": "TelnetPassword" },
+
+    { "key": "GAME_WORLD", "label": "World", "group": "World", "type": "string", "default": "Navezgane", "help": "Navezgane, or 'RWG' for a random world.", "target": "file:main", "fileKey": "GameWorld" },
+    { "key": "WORLD_GEN_SEED", "label": "RWG seed", "group": "World", "type": "string", "default": "floaterr", "target": "file:main", "fileKey": "WorldGenSeed" },
+    { "key": "WORLD_GEN_SIZE", "label": "RWG size", "group": "World", "type": "int", "default": 8192, "min": 4096, "max": 16384, "target": "file:main", "fileKey": "WorldGenSize" },
+    { "key": "GAME_NAME", "label": "Save name", "group": "World", "type": "string", "default": "FloaterrWorld", "target": "file:main", "fileKey": "GameName" },
+    { "key": "GAME_DIFFICULTY", "label": "Difficulty", "group": "Gameplay", "type": "int", "default": 1, "min": 0, "max": 5, "target": "file:main", "fileKey": "GameDifficulty" },
+    { "key": "DAY_NIGHT_LENGTH", "label": "Day length (min)", "group": "Gameplay", "type": "int", "default": 60, "min": 10, "max": 180, "target": "file:main", "fileKey": "DayNightLength" },
+    { "key": "LOOT_ABUNDANCE", "label": "Loot abundance %", "group": "Gameplay", "type": "int", "default": 100, "min": 10, "max": 600, "target": "file:main", "fileKey": "LootAbundance" },
+    { "key": "XP_MULTIPLIER", "label": "XP multiplier %", "group": "Gameplay", "type": "int", "default": 100, "min": 10, "max": 600, "target": "file:main", "fileKey": "XPMultiplier" },
+    { "key": "DROP_ON_DEATH", "label": "Drop on death", "group": "Gameplay", "type": "int", "default": 1, "min": 0, "max": 4, "advanced": true, "target": "file:main", "fileKey": "DropOnDeath" },
+    { "key": "ENEMY_DIFFICULTY", "label": "Enemy difficulty", "group": "Gameplay", "type": "int", "default": 0, "min": 0, "max": 1, "advanced": true, "target": "file:main", "fileKey": "EnemyDifficulty" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["upload"],
+    "installPath": "Mods",
+    "loader": "built-in Mods folder",
+    "notes": "7DTD mods are folders dropped into Mods/. Server-side-only mods work without client installs; anything touching assets needs matching client mods (use EAC-off)."
+  },
+
+  "data": { "root": "/gamedata", "saves": "saves", "backupPaths": ["saves", "serverconfig.xml"], "logs": "logs/server.log" },
+  "resources": { "ramGb": 8, "diskGb": 20, "cpu": 4 }
+}

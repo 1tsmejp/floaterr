@@ -1,0 +1,65 @@
+# Floaterr universal runtime — native Linux dedicated servers.
+#
+# This image contains no game. It contains steamcmd, the Floaterr agent, and
+# the shared library that turns a game definition into a running server. The
+# game arrives at run time: /floaterr/game.json says what to install and how to
+# launch it, and the data volume holds the install itself.
+#
+# Build from the repo root:  docker build -f runtime/Dockerfile.linux -t floaterr/runtime:linux .
+FROM node:22-bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# steamcmd is 32-bit and lives in non-free; the licence prompt must be
+# pre-answered or the build hangs waiting for a terminal that isn't there.
+RUN dpkg --add-architecture i386 \
+ && (sed -i 's/Components: main/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources 2>/dev/null \
+     || sed -i 's/ main/ main contrib non-free non-free-firmware/' /etc/apt/sources.list) \
+ && apt-get update \
+ && echo "steam steam/question select I AGREE" | debconf-set-selections \
+ && echo "steam steam/license note ''" | debconf-set-selections \
+ && apt-get install -y --no-install-recommends \
+      steamcmd lib32gcc-s1 lib32stdc++6 libsdl2-2.0-0 libatomic1 libpulse0 \
+      ca-certificates curl wget unzip tar xz-utils procps gettext-base \
+      xvfb xauth jq locales \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# DepotDownloader: Steam-authenticated Workshop downloads. Kept in the runtime
+# image (not just the manager) so mod files land directly in the game volume.
+RUN wget -qO /tmp/dd.zip https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_3.4.0/DepotDownloader-linux-x64.zip \
+ && unzip -o /tmp/dd.zip -d /usr/local/bin DepotDownloader \
+ && chmod +x /usr/local/bin/DepotDownloader \
+ && rm /tmp/dd.zip
+
+# Several Unity dedicated servers (Core Keeper among them) refuse to start
+# without an X display even in headless mode.
+ENV DISPLAY=:99
+
+# UID 1000 on purpose: it is what steamcmd and every game-server image expects,
+# and it keeps the data volume readable from the host without chown games. The
+# node base image already ships a `node` user on 1000, so retire that first.
+RUN userdel -r node 2>/dev/null; \
+    useradd -m -u 1000 -s /bin/bash floaterr \
+ && mkdir -p /gamedata /floaterr /steam-session \
+ && chown -R floaterr:floaterr /gamedata /floaterr /steam-session
+
+WORKDIR /opt/floaterr
+COPY shared/ ./shared/
+COPY runtime/agent/ ./runtime/agent/
+COPY runtime/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh && chown -R floaterr:floaterr /opt/floaterr
+
+USER floaterr
+ENV HOME=/home/floaterr \
+    FLOATERR_GAME_FILE=/floaterr/game.json \
+    FLOATERR_AGENT_PORT=8300 \
+    FLOATERR_RUNTIME=linux \
+    NODE_ENV=production
+
+VOLUME /gamedata
+EXPOSE 8300/tcp
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=5 \
+  CMD curl -fsS "http://127.0.0.1:${FLOATERR_AGENT_PORT}/health" || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]

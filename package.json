@@ -1,0 +1,20 @@
+{
+  "name": "floaterr",
+  "version": "0.1.0",
+  "description": "Docker game-server manager: deploy, configure and mod dedicated servers for many games on one host",
+  "private": true,
+  "license": "MIT",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node tools/smoke.js && node tools/ui-smoke.js",
+    "test:ui": "node tools/ui-smoke.js",
+    "verify-catalog": "node tools/verify-catalog.js",
+    "lint-catalog": "node tools/verify-catalog.js --offline"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.19.2",
+    "yaml": "^2.4.5"
+  }
+}

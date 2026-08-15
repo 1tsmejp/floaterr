@@ -1,0 +1,75 @@
+# Floaterr universal runtime — WINDOWS dedicated servers under Wine.
+#
+# The reason this image exists: a large share of dedicated servers (V Rising,
+# The Forest, Empyrion, Conan, ASA, Palworld's mod-capable build) ship only a
+# Windows binary. Wine translates API calls rather than emulating, so these run
+# at close to native speed on a Linux Docker host.
+#
+# Wine specifics here are the ones proven out on the Palworld image: WineHQ
+# stable, a persistent Xvfb, winetricks vcrun2022 (Wine's built-in CRT is
+# incomplete enough to break some games' save pipelines), and winbind for NTLM.
+#
+# Build from the repo root:  docker build -f runtime/Dockerfile.wine -t floaterr/runtime:wine .
+FROM node:22-bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN dpkg --add-architecture i386 \
+ && apt-get update && apt-get install -y --no-install-recommends wget gnupg ca-certificates \
+ && (sed -i 's/Components: main/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources 2>/dev/null \
+     || sed -i 's/ main/ main contrib non-free non-free-firmware/' /etc/apt/sources.list) \
+ && mkdir -p /etc/apt/keyrings \
+ && wget -qO /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key \
+ && wget -qNP /etc/apt/sources.list.d/ https://dl.winehq.org/wine-builds/debian/dists/bookworm/winehq-bookworm.sources \
+ && apt-get update \
+ && echo "steam steam/question select I AGREE" | debconf-set-selections \
+ && echo "steam steam/license note ''" | debconf-set-selections \
+ && apt-get install -y --install-recommends winehq-stable \
+ && apt-get install -y --no-install-recommends \
+      steamcmd lib32gcc-s1 xvfb xauth procps gettext-base winbind cabextract \
+      curl unzip tar xz-utils jq locales \
+ && wget -qO /usr/local/bin/winetricks https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks \
+ && chmod +x /usr/local/bin/winetricks \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+RUN wget -qO /tmp/dd.zip https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_3.4.0/DepotDownloader-linux-x64.zip \
+ && unzip -o /tmp/dd.zip -d /usr/local/bin DepotDownloader \
+ && chmod +x /usr/local/bin/DepotDownloader \
+ && rm /tmp/dd.zip
+
+# See Dockerfile.linux — UID 1000 is deliberate; the node base image's `node`
+# user already holds it and has to go first.
+RUN userdel -r node 2>/dev/null; \
+    useradd -m -u 1000 -s /bin/bash floaterr \
+ && mkdir -p /gamedata /floaterr /steam-session \
+ && chown -R floaterr:floaterr /gamedata /floaterr /steam-session
+
+WORKDIR /opt/floaterr
+COPY shared/ ./shared/
+COPY runtime/agent/ ./runtime/agent/
+COPY runtime/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh && chown -R floaterr:floaterr /opt/floaterr
+
+USER floaterr
+ENV HOME=/home/floaterr \
+    WINEPREFIX=/gamedata/.wine \
+    WINEARCH=win64 \
+    WINEDEBUG=-all \
+    WINEDLLOVERRIDES="mscoree,mshtml=" \
+    DISPLAY=:99 \
+    WINE_BIN=wine \
+    FLOATERR_GAME_FILE=/floaterr/game.json \
+    FLOATERR_AGENT_PORT=8300 \
+    FLOATERR_RUNTIME=wine \
+    NODE_ENV=production
+
+# The Wine prefix lives on the data volume, not in the image: it holds the
+# installed VC++ runtime and any game-written registry state, and losing it on
+# every container recreate would mean a slow winetricks pass on each deploy.
+VOLUME /gamedata
+EXPOSE 8300/tcp
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=600s --retries=5 \
+  CMD curl -fsS "http://127.0.0.1:${FLOATERR_AGENT_PORT}/health" || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]

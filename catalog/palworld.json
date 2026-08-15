@@ -1,0 +1,117 @@
+{
+  "$schema": "./_schema.json",
+  "id": "palworld",
+  "name": "Palworld",
+  "icon": "🌴",
+  "blurb": "Creature-collecting survival craft. Windows build under Wine for full mod support.",
+  "tags": ["survival", "co-op", "creature-collector"],
+  "confidence": "verified",
+  "notes": "Runs the WINDOWS server build under Wine — that is what unlocks the official mod system (UE4SS / PalSchema / Workshop). USE_BACKUP_SAVE_DATA must stay False under Wine: the game's own save-backup pipeline fails there and can corrupt worlds.",
+  "docs": "https://docs.palworldgame.com/category/rest-api",
+
+  "steam": {
+    "serverAppId": 2394010,
+    "clientAppId": 1623730,
+    "platform": "windows",
+    "auth": "anonymous"
+  },
+  "detect": {"imagePatterns":["palworld"],"envKeys":["PUBLIC_PORT","ADMIN_PASSWORD","REST_API_PORT"],"ports":[8211,8212],"paths":["/palworld"]},
+
+
+  "runtime": {
+    "kind": "wine",
+    "executable": "Pal/Binaries/Win64/PalServer-Win64-Shipping-Cmd.exe",
+    "workdir": "",
+    "args": ["-useperfthreads", "-NoAsyncLoadingThread", "-UseMultithreadForDS", "-queryport={{QUERY_PORT}}"],
+    "conditionalArgs": [{ "when": "COMMUNITY==true", "args": ["-publiclobby"] }],
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 60,
+    "processMatch": "PalServer-Win64-Shipping-Cmd.exe",
+    "winetricks": ["vcrun2022"],
+    "readyLog": "Setting breakpad minidump|Running Palworld"
+  },
+
+  "ports": [
+    { "name": "game", "container": 8211, "proto": "udp", "env": "PUBLIC_PORT", "public": true, "label": "Game" },
+    { "name": "query", "container": 27015, "proto": "udp", "env": "QUERY_PORT", "public": true, "sameHostPort": true, "label": "Steam query" },
+    { "name": "api", "container": 8212, "proto": "tcp", "env": "REST_API_PORT", "public": false, "label": "REST API (never forward)" }
+  ],
+
+  "control": {
+    "type": "rest-palworld",
+    "port": "api",
+    "passwordEnv": "ADMIN_PASSWORD",
+    "capabilities": ["info", "players", "announce", "save", "kick", "ban", "unban", "shutdown", "settings"]
+  },
+
+  "configFiles": [
+    {
+      "id": "main",
+      "path": "Pal/Saved/Config/WindowsServer/PalWorldSettings.ini",
+      "format": "ue-ini",
+      "section": "/Script/Pal.PalGameWorldSettings",
+      "key": "OptionSettings",
+      "template": "[/Script/Pal.PalGameWorldSettings]\nOptionSettings=()\n"
+    }
+  ],
+
+  "settings": [
+    { "key": "SERVER_NAME", "label": "Server name", "group": "General", "type": "string", "default": "Floaterr Palworld", "maxLength": 60, "target": "file:main", "fileKey": "ServerName", "required": true },
+    { "key": "SERVER_DESCRIPTION", "label": "Description", "group": "General", "type": "text", "default": "", "maxLength": 200, "target": "file:main", "fileKey": "ServerDescription" },
+    { "key": "SERVER_PASSWORD", "label": "Join password", "group": "General", "type": "password", "default": "", "help": "Empty = anyone can join.", "target": "file:main", "fileKey": "ServerPassword" },
+    { "key": "ADMIN_PASSWORD", "label": "Admin password", "group": "General", "type": "password", "default": "", "required": true, "help": "Also the REST API password Floaterr uses to announce and save.", "target": "file:main", "fileKey": "AdminPassword" },
+    { "key": "PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 32, "min": 1, "max": 32, "target": "file:main", "fileKey": "ServerPlayerMaxNum" },
+    { "key": "COMMUNITY", "label": "List in community browser", "group": "General", "type": "bool", "default": false, "help": "Requires a join password to be set.", "target": "env" },
+
+    { "key": "PUBLIC_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 8211, "portRef": "game", "target": "file:main", "fileKey": "PublicPort", "help": "Must match the port you forward. Advertised to Steam." },
+    { "key": "QUERY_PORT", "label": "Steam query port", "group": "Network", "type": "port", "default": 27015, "portRef": "query", "target": "arg" },
+    { "key": "PUBLIC_IP", "label": "Public IP", "group": "Network", "type": "string", "default": "", "advanced": true, "target": "file:main", "fileKey": "PublicIP" },
+    { "key": "REST_API_ENABLED", "label": "Enable REST API", "group": "Network", "type": "bool", "default": true, "help": "Required for announcements, player list and clean saves.", "target": "file:main", "fileKey": "RESTAPIEnabled" },
+    { "key": "REST_API_PORT", "label": "REST API port", "group": "Network", "type": "port", "default": 8212, "portRef": "api", "advanced": true, "target": "file:main", "fileKey": "RESTAPIPort" },
+    { "key": "RCON_ENABLED", "label": "Enable RCON", "group": "Network", "type": "bool", "default": false, "advanced": true, "target": "file:main", "fileKey": "RCONEnabled" },
+
+    { "key": "DIFFICULTY", "label": "Difficulty", "group": "Gameplay", "type": "enum", "enum": ["None", "Casual", "Normal", "Hard"], "default": "None", "target": "file:main", "fileKey": "Difficulty" },
+    { "key": "DEATH_PENALTY", "label": "Death penalty", "group": "Gameplay", "type": "enum", "enum": ["None", "Item", "ItemAndEquipment", "All"], "default": "Item", "target": "file:main", "fileKey": "DeathPenalty" },
+    { "key": "EXP_RATE", "label": "EXP rate", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 20, "target": "file:main", "fileKey": "ExpRate" },
+    { "key": "PAL_CAPTURE_RATE", "label": "Pal capture rate", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.5, "max": 2, "target": "file:main", "fileKey": "PalCaptureRate" },
+    { "key": "PAL_SPAWN_NUM_RATE", "label": "Pal spawn rate", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.5, "max": 3, "target": "file:main", "fileKey": "PalSpawnNumRate" },
+    { "key": "DAYTIME_SPEEDRATE", "label": "Day speed", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 5, "target": "file:main", "fileKey": "DayTimeSpeedRate" },
+    { "key": "NIGHTTIME_SPEEDRATE", "label": "Night speed", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 5, "target": "file:main", "fileKey": "NightTimeSpeedRate" },
+    { "key": "PLAYER_DAMAGE_RATE_ATTACK", "label": "Player damage dealt", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 5, "target": "file:main", "fileKey": "PlayerDamageRateAttack" },
+    { "key": "PLAYER_DAMAGE_RATE_DEFENSE", "label": "Player damage taken", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 5, "target": "file:main", "fileKey": "PlayerDamageRateDefense" },
+    { "key": "ENABLE_PLAYER_TO_PLAYER_DAMAGE", "label": "PvP damage", "group": "Gameplay", "type": "bool", "default": false, "target": "file:main", "fileKey": "bEnablePlayerToPlayerDamage" },
+    { "key": "IS_PVP", "label": "PvP mode", "group": "Gameplay", "type": "bool", "default": false, "target": "file:main", "fileKey": "bIsPvP" },
+    { "key": "HARDCORE", "label": "Hardcore", "group": "Gameplay", "type": "bool", "default": false, "target": "file:main", "fileKey": "bHardcore" },
+    { "key": "COLLECTION_DROP_RATE", "label": "Gather rate", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:main", "fileKey": "CollectionDropRate" },
+    { "key": "WORK_SPEED_RATE", "label": "Work speed", "group": "Gameplay", "type": "float", "default": 1.0, "min": 0.1, "max": 10, "target": "file:main", "fileKey": "WorkSpeedRate" },
+    { "key": "GUILD_PLAYER_MAX_NUM", "label": "Max guild size", "group": "Gameplay", "type": "int", "default": 20, "min": 1, "max": 100, "target": "file:main", "fileKey": "GuildPlayerMaxNum" },
+    { "key": "BASE_CAMP_MAX_NUM_IN_GUILD", "label": "Bases per guild", "group": "Gameplay", "type": "int", "default": 4, "min": 1, "max": 10, "target": "file:main", "fileKey": "BaseCampMaxNumInGuild" },
+
+    { "key": "AUTO_SAVE_SPAN", "label": "Autosave interval (s)", "group": "World", "type": "float", "default": 30.0, "min": 10, "max": 3600, "target": "file:main", "fileKey": "AutoSaveSpan" },
+    { "key": "USE_BACKUP_SAVE_DATA", "label": "Game's own save backup", "group": "World", "type": "bool", "default": false, "help": "Leave OFF under Wine — the game's backup copy step fails there and breaks saving.", "target": "file:main", "fileKey": "bUseBackupSaveData" },
+    { "key": "ALLOW_GLOBAL_PALBOX_EXPORT", "label": "Allow Palbox export", "group": "World", "type": "bool", "default": true, "advanced": true, "target": "file:main", "fileKey": "bAllowGlobalPalboxExport" },
+
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "AUTO_UPDATE_ENABLED", "label": "Auto-update", "group": "Operations", "type": "bool", "default": false, "help": "Warns players, saves, then restarts when Steam publishes a new build.", "restartRequired": false, "target": "env" },
+    { "key": "AUTO_PAUSE_ENABLED", "label": "Auto-pause when empty", "group": "Operations", "type": "bool", "default": false, "help": "Freezes the game process when nobody is online; any join packet wakes it.", "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": {
+    "platforms": ["workshop", "upload"],
+    "workshopAppId": 1623730,
+    "installPath": "Pal/Content/Paks/~mods",
+    "loader": "UE4SS / PalSchema (Windows build only)",
+    "enableEnv": "WORKSHOP_MODS"
+  },
+
+  "data": {
+    "root": "/gamedata",
+    "saves": "Pal/Saved/SaveGames",
+    "backupPaths": ["Pal/Saved/SaveGames", "Pal/Saved/Config"],
+    "logs": "Pal/Saved/Logs/Pal.log"
+  },
+
+  "resources": { "ramGb": 16, "diskGb": 12, "cpu": 4 }
+}

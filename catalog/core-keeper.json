@@ -1,0 +1,47 @@
+{
+  "$schema": "./_schema.json",
+  "id": "core-keeper",
+  "name": "Core Keeper",
+  "icon": "⛏️",
+  "blurb": "Top-down mining sandbox. Native Linux server, joined by game ID.",
+  "tags": ["survival", "co-op", "sandbox", "mining"],
+  "confidence": "probable",
+  "notes": "Core Keeper servers are joined with a generated Game ID rather than an IP — read it from the container logs after first boot (Floaterr surfaces it on the dashboard). It needs a virtual display, which the Linux runtime image provides via Xvfb.",
+  "docs": "https://core-keeper.fandom.com/wiki/Dedicated_Server",
+
+  "steam": { "serverAppId": 1963720, "clientAppId": 1621690, "platform": "linux", "auth": "anonymous" },
+  "detect": {"imagePatterns":["corekeeper","core-keeper"],"envKeys":["WORLD_INDEX"],"ports":[27015]},
+
+
+  "runtime": {
+    "kind": "linux",
+    "executable": "_launch.sh",
+    "args": [],
+    "env": { "SteamAppId": "1621690", "CK_HEADLESS": "1" },
+    "stopSignal": "SIGTERM",
+    "stopGraceSeconds": 60,
+    "processMatch": "CoreKeeperServer",
+    "readyLog": "Game ID:|Server started"
+  },
+
+  "ports": [
+    { "name": "game", "container": 27015, "proto": "udp", "env": "GAME_PORT", "public": true, "sameHostPort": true, "label": "Game" }
+  ],
+
+  "control": { "type": "none", "capabilities": [] },
+
+  "settings": [
+    { "key": "WORLD_NAME", "label": "World name", "group": "General", "type": "string", "default": "Floaterr", "maxLength": 32, "target": "env" },
+    { "key": "WORLD_INDEX", "label": "World slot", "group": "General", "type": "int", "default": 0, "min": 0, "max": 9, "target": "env" },
+    { "key": "WORLD_SEED", "label": "World seed", "group": "General", "type": "int", "default": 0, "min": 0, "max": 2147483647, "help": "0 = random on first boot.", "target": "env" },
+    { "key": "MAX_PLAYERS", "label": "Max players", "group": "General", "type": "int", "default": 10, "min": 1, "max": 100, "target": "env" },
+    { "key": "GAME_PORT", "label": "Game port", "group": "Network", "type": "port", "default": 27015, "portRef": "game", "target": "env" },
+    { "key": "UPDATE_ON_BOOT", "label": "Update on boot", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_ENABLED", "label": "Scheduled backups", "group": "Operations", "type": "bool", "default": true, "restartRequired": false, "target": "env" },
+    { "key": "BACKUP_INTERVAL_MINUTES", "label": "Backup interval (min)", "group": "Operations", "type": "int", "default": 60, "min": 5, "max": 1440, "restartRequired": false, "target": "env" }
+  ],
+
+  "mods": { "platforms": ["thunderstore", "upload"], "installPath": "BepInEx/plugins", "loader": "BepInEx" },
+  "data": { "root": "/gamedata", "saves": "save", "backupPaths": ["save"] },
+  "resources": { "ramGb": 4, "diskGb": 5, "cpu": 2 }
+}
