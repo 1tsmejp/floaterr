@@ -202,7 +202,7 @@ ten minutes into a deploy with an unhelpful error:
 ```bash
 npm run verify-catalog        # checks every app-id against Steam's public API
 npm run lint-catalog          # structure only, no network
-npm test                      # 74 tests (server + front-end), no Docker needed
+npm test                      # 86 tests (70 server + 16 front-end), no Docker needed
 ```
 
 `verify-catalog` reports what Steam actually calls each app-id and which

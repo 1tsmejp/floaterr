@@ -36,6 +36,21 @@ Everything in the UI reduces to one of these:
    raw upload). Downloads run through the manager's Steam identity and land in
    the game's mod path declared by the game def.
 
+### …and three ways a server gets here
+
+A server does not have to have been deployed by Floaterr to be managed by it.
+The distinction that matters throughout the code is **whether the agent is
+running**, not how the container came to exist — `control.js` branches on
+`server.agentUrl` and nothing else:
+
+| Source | Origin | Agent? | Consequence |
+|---|---|---|---|
+| `catalog` | Floaterr deployed it from a game def | yes | everything |
+| `adopted` | already on the host when Floaterr arrived | no | no backups/mods/config editing |
+| `repo` | cloned from git and built locally | no | as adopted, plus settings + git-pull updates |
+
+Sections 7 and 8 cover the two non-catalog paths.
+
 ---
 
 ## 2. Component layout
@@ -156,6 +171,26 @@ it announces a countdown *only* if the adapter can `announce`, saves *only* if i
 can `save`, and otherwise records a step saying so instead of failing. That is
 what lets one pipeline serve every game.
 
+### Adapters never needed the agent
+
+This turned out to be the most valuable property in the whole design, and it was
+not planned. An adapter takes a host, a port and a password — nothing else. It
+does not care whether a Floaterr agent is running, or even whether Floaterr
+created the container.
+
+So when adoption arrived (§7), live player lists, announcements and clean saves
+came with it for free: the manager simply points the same adapter at the
+container's *published* port instead of asking an agent. The only things
+genuinely lost without an agent are the ones that touch the container's
+filesystem — backups, mod installs, config-file editing — and those throw a 501
+that says exactly that.
+
+The one wrinkle: an adopted or repo container is on its own Docker network, so
+the manager reaches it via the host's published port (`FLOATERR_HOST_ADDRESS`,
+default `host.docker.internal` with a `host-gateway` entry). Port *roles* are
+therefore resolved from the live container, never from the game def's defaults —
+a long-running server has usually been moved off them.
+
 ---
 
 ## 5. Deploy pipeline (generalised)
@@ -200,7 +235,93 @@ session — a real bug in the per-server Palworld design.
 
 ---
 
-## 7. What is deliberately not here
+## 7. Adopting existing containers
+
+Floaterr is normally installed onto a host that is **already** running game
+servers. A manager that ignored them until you tore them down and redeployed
+would be worse than useless — it would be actively insulting to the person who
+built the thing that is currently working.
+
+So the manager scans the Docker host and scores each container against a
+`detect` block in each game def (image-name substrings, characteristic env vars,
+ports, mount destinations). Matches are offered for adoption; the operator
+confirms the game and the id.
+
+Two rules learned by running it against a real host:
+
+* **One weak signal is not evidence.** The image name alone scores 50, which was
+  enough for `palworld-manager` — a *web UI*, not a game server — to be offered
+  as a Palworld server. A match now needs two independent signals or a very high
+  total.
+* **Never destroy what you did not create.** Removing an adopted server only
+  unregisters it. No `compose down`, no volume deletion. The container keeps
+  running.
+
+The capability reduction is *computed per server*, not assumed: whether the
+control port is actually published, whether the compose file is readable from
+inside the manager. Those land on the server's page as plain sentences, because
+the failure mode to avoid is someone clicking a button that silently does
+nothing.
+
+---
+
+## 8. Deploying from a repository
+
+The catalog covers games Floaterr knows how to run. This covers the other common
+case: someone has already built a good image — often the operator themselves —
+and it lives in a repo with its own Dockerfile and compose file.
+
+Floaterr clones, builds and manages the stack, but **never modifies the clone**.
+Its opinions live in a separate file merged on top:
+
+```
+<stacks>/<id>/repo/                  the clone — pristine, git-pullable forever
+<stacks>/<id>/floaterr-override.yml  container name, network, env, ports
+```
+
+Three things this forced, all discovered against a real repo:
+
+* **Scope every compose command to one service.** Repos routinely ship more than
+  the game — `palworld-docker-wine` also ships its own manager on port 8220,
+  which was already taken on the target host. `onlyService` means bringing up a
+  game server cannot start a second manager on top of a running one.
+* **`!override` for ports, not merge.** Compose appends list entries by default,
+  which would double-publish every port the repo declares.
+* **Resolve ports after the container exists.** A repo server has no ports at
+  registration time — the container is not created until the image is built — so
+  the control adapter derives them from the live container instead.
+
+Linking a catalog game is optional and is purely what enables live control: it
+tells Floaterr which protocol to speak.
+
+> Building a repository runs its Dockerfile on the host. Only `https://` URLs
+> are accepted and URLs carrying credentials are rejected, but this is still the
+> same trust boundary as any `docker build` — it is not a sandbox.
+
+---
+
+## 9. UI principles
+
+Three, each from a bug that shipped:
+
+1. **Dark only.** There is no light theme. A `prefers-color-scheme: light`
+   branch meant anyone on a light-mode OS got a wall of white on what is
+   fundamentally a server console. One palette that ships beats two half-tuned
+   ones, and a test fails if a light-mode block reappears.
+2. **Never re-render unchanged data.** The dashboard polls, but a poll that
+   rebuilds the DOM on a timer reads as constant flicker and throws away scroll
+   position and text selection mid-read. The tick compares a signature of the
+   payload and only re-renders on a real change; it also skips while a dialog is
+   open and never polls a tab holding a form.
+3. **The browser bundle is testable, so test it.** A blank UI once shipped with
+   every server-side test green — `public/app.js` had unclosed parens and
+   nothing ever loaded it. `tools/ui-smoke.js` executes it against an ~80-line
+   stub DOM and asserts *rendered output*, so a typo'd view function fails too,
+   not just a syntax error.
+
+---
+
+## 10. What is deliberately not here
 
 * **No multi-host orchestration.** Floaterr manages the Docker host it is
   deployed on. Multi-host is a different (much larger) product.
